@@ -1,0 +1,9 @@
+{
+  "port": 17862,
+  "vpn": false,
+  "internet": false,
+  "origin": "",
+  "proxy": "",
+  "policy": "dispatch",
+  "parallelism": 3
+}

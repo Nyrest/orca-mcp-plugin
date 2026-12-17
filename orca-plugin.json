@@ -1,0 +1,88 @@
+{
+  "manifestVersion": 2,
+  "id": "mcp-bridge",
+  "name": "Orca MCP",
+  "version": "0.5.1",
+  "description": "Native MCP server for Orca agents and workspaces",
+  "execution": "trusted-worker",
+  "main": "main.mjs",
+  "pluginApi": 1,
+  "engines": {
+    "orca": ">=1.4.309"
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "workspace:create"
+    },
+    {
+      "kind": "terminal:read"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "history:read"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "mcp.status",
+        "title": "Orca MCP · Server settings"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      },
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "health",
+        "command": "mcp.status",
+        "text": "MCP",
+        "icon": "plug"
+      }
+    ],
+    "panels": [
+      {
+        "id": "control",
+        "title": "Orca MCP",
+        "entry": "panel.mjs",
+        "icon": "plug",
+        "ui": "components"
+      }
+    ]
+  },
+  "cover": {
+    "path": "images/cover.jpg",
+    "alt": "Orca MCP routes agent_start calls to local Codex and remote Claude over SSH, with example job states."
+  }
+}
