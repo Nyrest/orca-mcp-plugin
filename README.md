@@ -1,4 +1,4 @@
-# Orca MCP
+# MCP Bridge for Orca
 
 Ask your agent to start a coding task in Orca, then come back later to check the results.
 
@@ -11,7 +11,7 @@ Ask your agent to start a coding task in Orca, then come back later to check the
 - **Check progress from chat.** See what’s running, review results or stop a task.
 - **Control access.** Start with read-only access or let agents make changes. Turn off new connections without stopping agents already at work.
 
-![Orca MCP](images/cover.jpg)
+![MCP Bridge for Orca](images/cover.jpg)
 
 ## Install
 

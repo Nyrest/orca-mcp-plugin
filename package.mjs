@@ -6,6 +6,10 @@ const manifest = JSON.parse(readFileSync('orca-plugin.json', 'utf8'))
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
 if (version !== manifest.version || !/^\d+\.\d+\.\d+$/.test(version))
   throw Error('Release versions must match')
+if (/^orca\b|\bofficial\s+orca\b/i.test(manifest.name.trim()))
+  throw Error('The Orca community directory reserves this display name.')
+if (!manifest.license && !lstatSync('LICENSE', { throwIfNoEntry: false })?.isFile())
+  throw Error('The Orca community directory requires a license.')
 const checksums = []
 function archive(name, root, paths) {
   const files = {}

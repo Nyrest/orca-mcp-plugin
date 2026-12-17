@@ -28066,7 +28066,7 @@ var Auth = class {
         "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; style-src 'unsafe-inline'"
       });
       res.end(
-        `<!doctype html><meta name="viewport" content="width=device-width"><title>Authorize Orca MCP</title><style>body{font:16px/1.55 system-ui;max-width:28rem;margin:10vh auto;padding:1rem;overflow-wrap:anywhere;color:#192832}input,button{font:inherit;display:block;padding:.6rem;width:100%;box-sizing:border-box;margin:.6rem 0}button{background:#125f58;color:white;border:none;border-radius:.4rem}</style><h1>Connect to Orca MCP</h1><p>Return to <strong>${escapeHtml(redirect2)}</strong></p><p>Allow access for 30 days to <strong>${requested.join(", ")}</strong> within Orca\u2019s configured hosts and projects.</p><form method="post" action="/authorize"><input type="hidden" name="nonce" value="${nonce}"><label>Orca MCP API key<input type="password" name="key" autocomplete="off" required></label><button>Authorize connection</button></form>`
+        `<!doctype html><meta name="viewport" content="width=device-width"><title>Authorize MCP Bridge for Orca</title><style>body{font:16px/1.55 system-ui;max-width:28rem;margin:10vh auto;padding:1rem;overflow-wrap:anywhere;color:#192832}input,button{font:inherit;display:block;padding:.6rem;width:100%;box-sizing:border-box;margin:.6rem 0}button{background:#125f58;color:white;border:none;border-radius:.4rem}</style><h1>Connect to MCP Bridge for Orca</h1><p>Return to <strong>${escapeHtml(redirect2)}</strong></p><p>Allow access for 30 days to <strong>${requested.join(", ")}</strong> within Orca\u2019s configured hosts and projects.</p><form method="post" action="/authorize"><input type="hidden" name="nonce" value="${nonce}"><label>Orca API key<input type="password" name="key" autocomplete="off" required></label><button>Authorize connection</button></form>`
       );
       return;
     }
@@ -28898,8 +28898,8 @@ var Tunnel = class {
 var orca_plugin_default = {
   manifestVersion: 2,
   id: "mcp-bridge",
-  name: "Orca MCP",
-  version: "0.5.3",
+  name: "MCP Bridge for Orca",
+  version: "0.5.4",
   license: "MIT",
   repository: "https://github.com/Nyrest/orca-mcp-plugin",
   description: "Start coding tasks, check progress and read results from ChatGPT or another MCP client.",
@@ -28951,7 +28951,7 @@ var orca_plugin_default = {
     commands: [
       {
         id: "mcp.status",
-        title: "Orca MCP \xB7 Server settings"
+        title: "MCP Bridge for Orca \xB7 Server settings"
       }
     ],
     events: [
@@ -28973,7 +28973,7 @@ var orca_plugin_default = {
     panels: [
       {
         id: "control",
-        title: "Orca MCP",
+        title: "MCP Bridge for Orca",
         entry: "panel.mjs",
         icon: "plug",
         ui: "components"
@@ -28982,7 +28982,7 @@ var orca_plugin_default = {
   },
   cover: {
     path: "images/cover.jpg",
-    alt: "Orca MCP routes agent_start calls to local Codex and remote Claude over SSH, with example job states."
+    alt: "MCP Bridge for Orca routes agent_start calls to local Codex and remote Claude over SSH, with example job states."
   }
 };
 
@@ -35040,7 +35040,7 @@ function listener(o) {
       if (!o.auth.limit(r.source)) return deny3(429);
       res.setHeader(
         "WWW-Authenticate",
-        'Bearer realm="Orca MCP"' + (r.secure ? ', resource_metadata="' + r.base + '/.well-known/oauth-protected-resource/mcp"' : "")
+        'Bearer realm="MCP Bridge for Orca"' + (r.secure ? ', resource_metadata="' + r.base + '/.well-known/oauth-protected-resource/mcp"' : "")
       );
       return deny3(401);
     }
@@ -35962,7 +35962,7 @@ async function runCreate(r, t, objective) {
   if (r.ssh) return unsupported("Orchestration requires a local or paired coordinator.");
   safe(objective);
   const coordinator = tracked(
-    (await r.cli(["terminal", "create", ...tree(t), "--title", "Orca MCP coordinator"], true)).terminal?.handle
+    (await r.cli(["terminal", "create", ...tree(t), "--title", "MCP Bridge coordinator"], true)).terminal?.handle
   );
   const runId = tracked(
     (await orch(r, ["run-create", "--from", coordinator, "--objective", objective], true)).run?.id
@@ -37492,7 +37492,7 @@ async function deactivate() {
 async function activate(orca) {
   const abort = new AbortController();
   const store = storage(orca), secrets = storage(orca, true);
-  const notify = (body2) => orca.host.call("notifications.show", { title: "Orca MCP", body: body2 }).catch(() => {
+  const notify = (body2) => orca.host.call("notifications.show", { title: "MCP Bridge for Orca", body: body2 }).catch(() => {
   });
   let enabled = true, effective = config2({}), server, interfaces = [], warning = "";
   const auth = new Auth(store, secrets, () => effective);
@@ -37536,7 +37536,7 @@ async function activate(orca) {
       await run(["plugin", "open", matches3[0].pluginKey, "--panel", "control", "--environment", "local"]);
       return "";
     } catch {
-      return "Open a workspace and choose Orca MCP in the right sidebar. " + describe3();
+      return "Open a workspace and choose MCP Bridge for Orca in the right sidebar. " + describe3();
     }
   });
   try {

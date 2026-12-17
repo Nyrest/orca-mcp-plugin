@@ -1,4 +1,4 @@
-// Orca MCP control panel: one native components surface for the ChatGPT Secure MCP Tunnel, client
+// MCP Bridge for Orca control panel: one native components surface for the ChatGPT Secure MCP Tunnel, client
 // URLs, network and access settings, API key management and diagnostics. Talks to the worker only
 // through plugin.request('control', Action) → Reply (see ./panel-contract). Feedback stays inline,
 // next to the control that caused it: no toasts, no dialogs.
@@ -41,9 +41,9 @@ const KEYS_URL = 'https://platform.openai.com/settings/organization/api-keys'
 // ───────────────────────────── i18n ─────────────────────────────
 
 const en = {
-  title: 'Orca MCP',
-  loading: 'Loading Orca MCP…',
-  loadFailed: 'Could not reach the Orca MCP worker',
+  title: 'MCP Bridge for Orca',
+  loading: 'Loading MCP Bridge for Orca…',
+  loadFailed: 'Could not reach the MCP Bridge for Orca worker',
   online: 'Running',
   offline: 'Stopped',
   unsaved: 'Unsaved changes',
@@ -162,7 +162,7 @@ const en = {
   keyUpdated: 'API key updated',
   err: {
     timeout: 'The worker did not answer in time. Your edits are kept; try again.',
-    unavailable: 'The Orca MCP worker is not running. Check that the plugin is enabled.',
+    unavailable: 'The MCP Bridge for Orca worker is not running. Check that the plugin is enabled.',
     unknown_method: 'This version of the worker does not support the control panel.',
     capability_denied: 'Orca denied the request. Check the plugin permissions.',
     bad_reply: 'The worker sent an unexpected reply.',
@@ -173,9 +173,9 @@ const en = {
 type Strings = typeof en
 
 const zh: Strings = {
-  title: 'Orca MCP',
-  loading: '正在加载 Orca MCP…',
-  loadFailed: '无法连接 Orca MCP 后台进程',
+  title: 'MCP Bridge for Orca',
+  loading: '正在加载 MCP Bridge for Orca…',
+  loadFailed: '无法连接 MCP Bridge for Orca 后台进程',
   online: '运行中',
   offline: '已停止',
   unsaved: '有未保存的更改',
@@ -287,7 +287,7 @@ const zh: Strings = {
   keyUpdated: 'API 密钥已更新',
   err: {
     timeout: '后台进程未及时响应。你的编辑已保留，请重试。',
-    unavailable: 'Orca MCP 后台进程未运行。请确认插件已启用。',
+    unavailable: 'MCP Bridge for Orca 后台进程未运行。请确认插件已启用。',
     unknown_method: '当前后台进程版本不支持此控制面板。',
     capability_denied: 'Orca 拒绝了该请求。请检查插件权限。',
     bad_reply: '后台进程返回了无法识别的响应。',

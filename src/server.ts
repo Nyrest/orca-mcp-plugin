@@ -103,7 +103,7 @@ export function listener(o: Options) {
       if (!o.auth.limit(r.source)) return deny(429)
       res.setHeader(
         'WWW-Authenticate',
-        'Bearer realm="Orca MCP"' +
+        'Bearer realm="MCP Bridge for Orca"' +
           (r.secure ? ', resource_metadata="' + r.base + '/.well-known/oauth-protected-resource/mcp"' : ''),
       )
       return deny(401)

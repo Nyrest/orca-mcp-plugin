@@ -31,9 +31,9 @@ import { jsx, jsxs } from "orca/jsx-runtime";
 var TUNNELS_URL = "https://platform.openai.com/settings/organization/tunnels";
 var KEYS_URL = "https://platform.openai.com/settings/organization/api-keys";
 var en = {
-  title: "Orca MCP",
-  loading: "Loading Orca MCP\u2026",
-  loadFailed: "Could not reach the Orca MCP worker",
+  title: "MCP Bridge for Orca",
+  loading: "Loading MCP Bridge for Orca\u2026",
+  loadFailed: "Could not reach the MCP Bridge for Orca worker",
   online: "Running",
   offline: "Stopped",
   unsaved: "Unsaved changes",
@@ -147,7 +147,7 @@ var en = {
   keyUpdated: "API key updated",
   err: {
     timeout: "The worker did not answer in time. Your edits are kept; try again.",
-    unavailable: "The Orca MCP worker is not running. Check that the plugin is enabled.",
+    unavailable: "The MCP Bridge for Orca worker is not running. Check that the plugin is enabled.",
     unknown_method: "This version of the worker does not support the control panel.",
     capability_denied: "Orca denied the request. Check the plugin permissions.",
     bad_reply: "The worker sent an unexpected reply.",
@@ -155,9 +155,9 @@ var en = {
   }
 };
 var zh = {
-  title: "Orca MCP",
-  loading: "\u6B63\u5728\u52A0\u8F7D Orca MCP\u2026",
-  loadFailed: "\u65E0\u6CD5\u8FDE\u63A5 Orca MCP \u540E\u53F0\u8FDB\u7A0B",
+  title: "MCP Bridge for Orca",
+  loading: "\u6B63\u5728\u52A0\u8F7D MCP Bridge for Orca\u2026",
+  loadFailed: "\u65E0\u6CD5\u8FDE\u63A5 MCP Bridge for Orca \u540E\u53F0\u8FDB\u7A0B",
   online: "\u8FD0\u884C\u4E2D",
   offline: "\u5DF2\u505C\u6B62",
   unsaved: "\u6709\u672A\u4FDD\u5B58\u7684\u66F4\u6539",
@@ -269,7 +269,7 @@ var zh = {
   keyUpdated: "API \u5BC6\u94A5\u5DF2\u66F4\u65B0",
   err: {
     timeout: "\u540E\u53F0\u8FDB\u7A0B\u672A\u53CA\u65F6\u54CD\u5E94\u3002\u4F60\u7684\u7F16\u8F91\u5DF2\u4FDD\u7559\uFF0C\u8BF7\u91CD\u8BD5\u3002",
-    unavailable: "Orca MCP \u540E\u53F0\u8FDB\u7A0B\u672A\u8FD0\u884C\u3002\u8BF7\u786E\u8BA4\u63D2\u4EF6\u5DF2\u542F\u7528\u3002",
+    unavailable: "MCP Bridge for Orca \u540E\u53F0\u8FDB\u7A0B\u672A\u8FD0\u884C\u3002\u8BF7\u786E\u8BA4\u63D2\u4EF6\u5DF2\u542F\u7528\u3002",
     unknown_method: "\u5F53\u524D\u540E\u53F0\u8FDB\u7A0B\u7248\u672C\u4E0D\u652F\u6301\u6B64\u63A7\u5236\u9762\u677F\u3002",
     capability_denied: "Orca \u62D2\u7EDD\u4E86\u8BE5\u8BF7\u6C42\u3002\u8BF7\u68C0\u67E5\u63D2\u4EF6\u6743\u9650\u3002",
     bad_reply: "\u540E\u53F0\u8FDB\u7A0B\u8FD4\u56DE\u4E86\u65E0\u6CD5\u8BC6\u522B\u7684\u54CD\u5E94\u3002",
