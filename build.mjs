@@ -14,7 +14,7 @@ const { metafile } = await build({
   outfile: dir + '/main.mjs',
   metafile: true,
 })
-for (const name of ['orca-plugin.json', 'README.md'])
+for (const name of ['orca-plugin.json', 'README.md', 'LICENSE'])
   if (fs.existsSync(name)) fs.copyFileSync(name, dir + '/' + name)
 fs.mkdirSync(dir + '/images', { recursive: true })
 fs.copyFileSync('images/cover.jpg', dir + '/images/cover.jpg')

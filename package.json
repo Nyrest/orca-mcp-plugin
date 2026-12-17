@@ -1,6 +1,7 @@
 {
   "name": "orca-mcp-plugin",
-  "version": "0.5.2",
+  "version": "0.5.3",
+  "license": "MIT",
   "description": "Native MCP server for Orca agents and workspaces",
   "scripts": {
     "build": "tsc && node build.mjs",

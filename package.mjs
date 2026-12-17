@@ -16,7 +16,11 @@ function archive(name, root, paths) {
       for (const child of readdirSync(source).sort()) add(path + '/' + child)
       return
     }
-    if (!stat.isFile() || !/\.(?:ts|tsx|mjs|json|md|jpg|txt|gitignore|gitattributes|prettierrc)$/.test(path))
+    if (
+      !stat.isFile() ||
+      (path !== 'LICENSE' &&
+        !/\.(?:ts|tsx|mjs|json|md|jpg|txt|gitignore|gitattributes|prettierrc)$/.test(path))
+    )
       throw Error('Unexpected release file: ' + path)
     files[name + '/' + path] = readFileSync(source)
   }
@@ -36,6 +40,7 @@ archive('orca-mcp', 'release/orca-mcp/', [
   'panel.mjs',
   'images/cover.jpg',
   'README.md',
+  'LICENSE',
   'THIRD_PARTY.txt',
   'worker.test.mjs',
   'panel.check.mjs',
@@ -46,6 +51,7 @@ archive('orca-mcp-source', '', [
   'types',
   'images/cover.jpg',
   'README.md',
+  'LICENSE',
   'package.json',
   'package-lock.json',
   'tsconfig.json',
