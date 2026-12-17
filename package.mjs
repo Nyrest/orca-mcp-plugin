@@ -16,7 +16,7 @@ function archive(name, root, paths) {
       for (const child of readdirSync(source).sort()) add(path + '/' + child)
       return
     }
-    if (!stat.isFile() || !/\.(?:ts|tsx|mjs|json|md|jpg|txt|gitignore|prettierrc)$/.test(path))
+    if (!stat.isFile() || !/\.(?:ts|tsx|mjs|json|md|jpg|txt|gitignore|gitattributes|prettierrc)$/.test(path))
       throw Error('Unexpected release file: ' + path)
     files[name + '/' + path] = readFileSync(source)
   }
@@ -51,6 +51,7 @@ archive('orca-mcp-source', '', [
   'tsconfig.json',
   'build.mjs',
   'package.mjs',
+  '.gitattributes',
   'orca-plugin.json',
   '.gitignore',
   '.prettierrc',

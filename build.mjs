@@ -29,7 +29,7 @@ for (const path of new Set(
   for (const file of fs.readdirSync(path).filter((n) => /^(licen[sc]e|notice)(\.|$)/i.test(n)))
     notices += fs.readFileSync(path + '/' + file, 'utf8') + '\n'
 }
-fs.writeFileSync(dir + '/THIRD_PARTY.txt', notices)
+fs.writeFileSync(dir + '/THIRD_PARTY.txt', notices.trimEnd() + '\n')
 fs.copyFileSync('tests/worker.mjs', dir + '/worker.test.mjs')
 await build({
   entryPoints: ['src/panel.tsx'],
@@ -43,3 +43,7 @@ await build({
   outfile: dir + '/panel.mjs',
 })
 fs.copyFileSync('tests/panel.check.mjs', dir + '/panel.check.mjs')
+
+// Orca installs Git repositories as-is and reads the manifest at the root.
+for (const file of ['main.mjs', 'panel.mjs', 'THIRD_PARTY.txt', 'panel.check.mjs', 'worker.test.mjs'])
+  fs.copyFileSync(dir + '/' + file, file)

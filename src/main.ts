@@ -88,15 +88,16 @@ export default async function activate(orca: Context['orca']) {
   }
   orca.commands.register('mcp.status', async () => {
     try {
-      await cli(ctx.signal)([
-        'plugin',
-        'open',
-        'local.' + manifest.id,
-        '--panel',
-        'control',
-        '--environment',
-        'local',
-      ])
+      const run = cli(ctx.signal)
+      const { plugins } = await run(['plugin', 'list', '--environment', 'local'])
+      const publisher = new URL(manifest.repository).pathname.split('/')[1].toLowerCase()
+      const keys = [publisher + '.' + manifest.id, 'local.' + manifest.id]
+      const matches = plugins.filter(
+        (p: { pluginKey: string; status: string; version: string }) =>
+          keys.includes(p.pluginKey) && p.status === 'running' && p.version === manifest.version,
+      )
+      if (matches.length !== 1) throw Error('Could not identify the running installation')
+      await run(['plugin', 'open', matches[0].pluginKey, '--panel', 'control', '--environment', 'local'])
       return ''
     } catch {
       return 'Open a workspace and choose Orca MCP in the right sidebar. ' + describe()

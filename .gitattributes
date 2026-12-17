@@ -1,0 +1,3 @@
+main.mjs -diff text eol=lf linguist-generated=true
+panel.mjs -diff text eol=lf linguist-generated=true
+THIRD_PARTY.txt text eol=lf linguist-generated=true

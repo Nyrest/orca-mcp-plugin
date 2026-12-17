@@ -15,8 +15,8 @@ Ask your agent to start a coding task in Orca, then come back later to check the
 
 ## Install
 
-1. In Orca 1.4.309 or later, open **Plugins → Add plugin → From a folder**.
-2. Select the **orca-mcp** folder from the extracted release ZIP. Review the permissions and enable the plugin.
+1. In Orca 1.4.309 or later, open **Plugins → Add plugin → From a Git URL**.
+2. Paste `https://github.com/Nyrest/orca-mcp-plugin.git`. Review the permissions and enable the plugin.
 3. Open a workspace and click **MCP** in the status bar. Keep Orca open while you use it.
 
 ## Connect ChatGPT

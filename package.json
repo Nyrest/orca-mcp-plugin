@@ -1,10 +1,10 @@
 {
   "name": "orca-mcp-plugin",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Native MCP server for Orca agents and workspaces",
   "scripts": {
     "build": "tsc && node build.mjs",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test tests/*.spec.ts",
     "check": "tsc",
     "package": "npm run build && node package.mjs",
     "smoke": "npm run build && node tests/bundle.mjs"
