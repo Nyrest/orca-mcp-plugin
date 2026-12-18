@@ -1,8 +1,8 @@
 {
   "manifestVersion": 2,
   "id": "mcp-bridge",
-  "name": "MCP Bridge for Orca",
-  "version": "0.5.4",
+  "name": "MCP Server for Orca",
+  "version": "0.5.5",
   "license": "MIT",
   "repository": "https://github.com/Nyrest/orca-mcp-plugin",
   "description": "Start coding tasks, check progress and read results from ChatGPT or another MCP client.",
@@ -54,7 +54,7 @@
     "commands": [
       {
         "id": "mcp.status",
-        "title": "MCP Bridge for Orca · Server settings"
+        "title": "MCP Server for Orca · Server settings"
       }
     ],
     "events": [
@@ -76,7 +76,7 @@
     "panels": [
       {
         "id": "control",
-        "title": "MCP Bridge for Orca",
+        "title": "MCP Server for Orca",
         "entry": "panel.mjs",
         "icon": "plug",
         "ui": "components"
@@ -85,6 +85,6 @@
   },
   "cover": {
     "path": "images/cover.jpg",
-    "alt": "MCP Bridge for Orca routes agent_start calls to local Codex and remote Claude over SSH, with example job states."
+    "alt": "MCP Server for Orca routes agent_start calls to local Codex and remote Claude over SSH, with example job states."
   }
 }

@@ -1,4 +1,4 @@
-// MCP Bridge for Orca control panel: one native components surface for the ChatGPT Secure MCP Tunnel, client
+// MCP Server for Orca control panel: one native components surface for the ChatGPT Secure MCP Tunnel, client
 // URLs, network and access settings, API key management and diagnostics. Talks to the worker only
 // through plugin.request('control', Action) → Reply (see ./panel-contract). Feedback stays inline,
 // next to the control that caused it: no toasts, no dialogs.
@@ -33,6 +33,7 @@ import {
   type PanelContext,
   type Tone,
 } from 'orca'
+import { catalogs, plural, resolveLocale, type PanelStrings } from './i18n'
 import type { Action, Reply, Settings, Snapshot, TunnelStatus } from './panel-contract'
 
 const TUNNELS_URL = 'https://platform.openai.com/settings/organization/tunnels'
@@ -40,262 +41,8 @@ const KEYS_URL = 'https://platform.openai.com/settings/organization/api-keys'
 
 // ───────────────────────────── i18n ─────────────────────────────
 
-const en = {
-  title: 'MCP Bridge for Orca',
-  loading: 'Loading MCP Bridge for Orca…',
-  loadFailed: 'Could not reach the MCP Bridge for Orca worker',
-  online: 'Running',
-  offline: 'Stopped',
-  unsaved: 'Unsaved changes',
-  activeJobs: 'active jobs',
-  pending: 'pending approvals',
-  keyActive: 'Active',
-  keyMissing: 'Not set',
-  refresh: 'Refresh',
-  refreshing: 'Refreshing…',
-  test: 'Run local self-test',
-  testing: 'Testing…',
-  retry: 'Restart server',
-  restarting: 'Restarting…',
-  copied: 'Copied',
-  copying: 'Copying…',
-  // Tunnel
-  tunnelTitle: 'ChatGPT Tunnel',
-  tunnelDesc: 'No public URL or VPN needed.',
-  tunnelOff: 'Off',
-  tunnelDownloading: 'Downloading runtime',
-  tunnelStarting: 'Starting',
-  tunnelReady: 'Connected',
-  tunnelError: 'Needs attention',
-  openTunnels: 'Get ID',
-  tunnelId: 'Tunnel ID',
-  tunnelIdError: 'Paste the complete ID from OpenAI Tunnels.',
-  step2Body: 'Choose Restricted with Tunnels Read and Use. Saved in Orca Secrets until forgotten.',
-  openKeys: 'Get key',
-  runtimeKey: 'OpenAI API key',
-  runtimeKeyError: 'Paste an OpenAI API key starting with sk-.',
-  runtimeKeyAdmin: 'Admin keys are not accepted. Use a standard project key.',
-  runtimeKeyReuse: 'Leave blank to retry with the key already in use.',
-  step3Body: 'Orca downloads and verifies the OpenAI runtime. All tunnel users share this access level.',
-  connect: 'Connect tunnel',
-  connecting: 'Connecting…',
-  retryTunnel: 'Retry',
-  downloadingBody: 'Downloading and verifying the official OpenAI tunnel runtime…',
-  startingBody: 'Starting the tunnel runtime…',
-  finishTitle: 'Finish in ChatGPT',
-  finish1: 'Open Plugins and choose Add custom MCP server.',
-  finish2: 'Pick Tunnel as the connection and paste the same tunnel ID.',
-  finish3: 'Select No authentication. The tunnel authenticates to Orca.',
-  finishNote: 'Everyone who can use this tunnel shares access with the current Orca policy:',
-  copyId: 'Copy ID',
-  disconnect: 'Forget credentials',
-  disconnecting: 'Disconnecting…',
-  stopTitle: 'Forget tunnel credentials?',
-  stopBody:
-    'ChatGPT loses access through this tunnel and Orca forgets the runtime key. You will need a key to connect again.',
-  confirmStop: 'Forget',
-  // Other clients
-  connectTitle: 'MCP endpoint',
-  noEndpoints: 'No endpoint is reachable with the saved settings.',
-  copyUrl: 'Copy URL',
-  kind: { local: 'This computer', lan: 'LAN', vpn: 'VPN', internet: 'Internet' },
-  networkTitle: 'Network',
-  networkDesc: 'Local and LAN access is always on.',
-  port: 'Port',
-  portError: 'Enter a whole number from 1024 to 65535.',
-  vpn: 'Allow VPN',
-  internet: 'Allow Internet',
-  internetHelp:
-    'For your own HTTPS reverse proxy. Not needed for the ChatGPT tunnel. This switch alone does not create a tunnel or DNS record.',
-  origin: 'Public HTTPS origin',
-  originHelp: 'For example https://orca.example.org, without /mcp.',
-  originError: 'Use https://host or https://host:port with no path, query or credentials.',
-  originRequired: 'Internet access needs a public HTTPS origin.',
-  proxy: 'Trusted proxy IP',
-  proxyHelp:
-    'Optional. Forwarded headers are honored only from this address. Leave blank for a proxy on this computer.',
-  proxyError: 'Enter a single IPv4 or IPv6 address.',
-  accessTitle: 'Permissions',
-  policy: 'Access policy',
-  policyRead: 'Read only',
-  policyReadHelp: 'List hosts, workspaces, sessions, jobs and events.',
-  policyDispatch: 'Read and dispatch',
-  policyDispatchHelp: 'Clients can change workspaces and run agents that edit files.',
-  policyFull: 'All operations',
-  policyFullHelp: 'Also terminal input, approval decisions and destructive actions.',
-  parallelism: 'Concurrent jobs per host',
-  save: 'Save changes',
-  saving: 'Saving…',
-  discard: 'Discard',
-  fixErrors: 'Fix the highlighted fields to save.',
-  staleTitle: 'Settings changed elsewhere',
-  staleBody:
-    'The saved configuration changed after you started editing. Keep your edits to save them over it, or load the saved values.',
-  keepMine: 'Keep my edits',
-  loadSaved: 'Load saved values',
-  cancel: 'Cancel',
-  keyTitle: 'Orca API key',
-  keyDesc: 'Use this key as the Bearer token for the MCP endpoint above. Orca stores it in Secrets.',
-  copyKey: 'Copy API key',
-  rotate: 'Generate new key',
-  revoke: 'Revoke',
-  replaceTitle: 'Use your own key',
-  replaceLabel: 'Replacement key',
-  replaceHelp: 'Use 32 or more random bytes encoded as unpadded base64url.',
-  replaceError: 'Use 43–128 letters, digits, hyphens or underscores.',
-  replace: 'Replace key',
-  rotateTitle: 'Generate a new API key?',
-  rotateBody:
-    'The current key stops working immediately and every OAuth grant made with it is revoked. Clients must be updated.',
-  confirmRotate: 'Generate new key',
-  revokeTitle: 'Revoke the API key?',
-  revokeBody: 'All clients lose access and every OAuth grant is revoked until you generate or set a new key.',
-  confirmRevoke: 'Revoke key',
-  replaceConfirmTitle: 'Replace the API key?',
-  replaceConfirmBody: 'The current key and every OAuth grant made with it stop working immediately.',
-  confirmReplace: 'Replace key',
-  working: 'Working…',
-  diagnostics: 'Diagnostics',
-  noDiagnostics: 'No event deliveries yet.',
-  ok: 'Done',
-  saved: 'Settings saved',
-  keyUpdated: 'API key updated',
-  err: {
-    timeout: 'The worker did not answer in time. Your edits are kept; try again.',
-    unavailable: 'The MCP Bridge for Orca worker is not running. Check that the plugin is enabled.',
-    unknown_method: 'This version of the worker does not support the control panel.',
-    capability_denied: 'Orca denied the request. Check the plugin permissions.',
-    bad_reply: 'The worker sent an unexpected reply.',
-    generic: 'The request failed.',
-  },
-}
-
-type Strings = typeof en
-
-const zh: Strings = {
-  title: 'MCP Bridge for Orca',
-  loading: '正在加载 MCP Bridge for Orca…',
-  loadFailed: '无法连接 MCP Bridge for Orca 后台进程',
-  online: '运行中',
-  offline: '已停止',
-  unsaved: '有未保存的更改',
-  activeJobs: '运行中的任务',
-  pending: '待审批',
-  keyActive: '已启用',
-  keyMissing: '未设置',
-  refresh: '刷新',
-  refreshing: '正在刷新…',
-  test: '本机服务自检',
-  testing: '正在检测…',
-  retry: '重启服务',
-  restarting: '正在重启…',
-  copied: '已复制',
-  copying: '复制中…',
-  tunnelTitle: 'ChatGPT 隧道',
-  tunnelDesc: '无需公网地址或 VPN。',
-  tunnelOff: '已关闭',
-  tunnelDownloading: '正在下载运行时',
-  tunnelStarting: '正在启动',
-  tunnelReady: '已连接',
-  tunnelError: '需要处理',
-  openTunnels: '获取 ID',
-  tunnelId: '隧道 ID',
-  tunnelIdError: '请粘贴 OpenAI 提供的完整隧道 ID。',
-  step2Body: '选择 Restricted，授予 Tunnels 的 Read 和 Use 权限。密钥保存在 Orca 密钥库中。',
-  openKeys: '获取密钥',
-  runtimeKey: 'OpenAI API 密钥',
-  runtimeKeyError: '请粘贴以 sk- 开头的 OpenAI API 密钥。',
-  runtimeKeyAdmin: '不接受管理员密钥，请使用普通项目密钥。',
-  runtimeKeyReuse: '留空则使用当前密钥重试。',
-  step3Body: '自动下载并校验官方运行程序。所有隧道用户共享已保存的访问权限。',
-  connect: '连接隧道',
-  connecting: '正在连接…',
-  retryTunnel: '重试',
-  downloadingBody: '正在下载并校验官方 OpenAI 隧道运行时…',
-  startingBody: '正在启动隧道运行时…',
-  finishTitle: '在 ChatGPT 中完成设置',
-  finish1: '打开“插件”，选择“添加自定义 MCP 服务器”。',
-  finish2: '连接方式选择“隧道”，粘贴同一个隧道 ID。',
-  finish3: '认证方式选择“无需认证”。',
-  finishNote: '所有能使用此隧道的人共享访问权限，按当前 Orca 策略：',
-  copyId: '复制 ID',
-  disconnect: '忘记凭据',
-  disconnecting: '正在断开…',
-  stopTitle: '忘记隧道凭据？',
-  stopBody: 'ChatGPT 将无法再通过此隧道访问，Orca 也会忘记运行时密钥。重新连接时需要再次提供密钥。',
-  confirmStop: '确认忘记',
-  connectTitle: 'MCP 服务地址',
-  noEndpoints: '按已保存的设置，没有可访问的地址。',
-  copyUrl: '复制地址',
-  kind: { local: '本机', lan: '局域网', vpn: 'VPN', internet: '互联网' },
-  networkTitle: '网络',
-  networkDesc: '始终允许本机回环和直连局域网。',
-  port: '端口',
-  portError: '请输入 1024 到 65535 之间的整数。',
-  vpn: '允许 VPN',
-  internet: '允许互联网',
-  internetHelp: '用于你自己的 HTTPS 反向代理，ChatGPT 隧道不需要。仅打开此开关不会创建隧道或 DNS 记录。',
-  origin: '公网 HTTPS 地址',
-  originHelp: '例如 https://orca.example.org，不含 /mcp。',
-  originError: '请使用 https://主机 或 https://主机:端口，不含路径、查询参数或凭据。',
-  originRequired: '互联网访问需要公网 HTTPS 地址。',
-  proxy: '受信任的代理 IP',
-  proxyHelp: '可选。仅信任来自此地址的转发头。代理在本机时请留空。',
-  proxyError: '请输入一个 IPv4 或 IPv6 地址。',
-  accessTitle: '访问权限',
-  policy: '访问策略',
-  policyRead: '只读',
-  policyReadHelp: '查看主机、工作区、会话、任务和事件。',
-  policyDispatch: '读取与派发',
-  policyDispatchHelp: '允许客户端更改工作区，运行可编辑文件的智能体。',
-  policyFull: '全部操作',
-  policyFullHelp: '还可写入终端、处理审批和执行删除等破坏性操作。',
-  parallelism: '每台主机的并发任务上限',
-  save: '保存更改',
-  saving: '正在保存…',
-  discard: '放弃',
-  fixErrors: '请先修正标出的字段。',
-  staleTitle: '设置已在别处更改',
-  staleBody: '你开始编辑后，已保存的配置发生了变化。可以保留你的编辑并覆盖保存，或载入已保存的值。',
-  keepMine: '保留我的编辑',
-  loadSaved: '载入已保存的值',
-  cancel: '取消',
-  keyTitle: 'Orca API 密钥',
-  keyDesc: '直连上方 MCP 地址时，用此密钥作为 Bearer 令牌。密钥保存在 Orca 密钥库中。',
-  copyKey: '复制密钥',
-  rotate: '生成新密钥',
-  revoke: '吊销',
-  replaceTitle: '使用自己的密钥',
-  replaceLabel: '新密钥',
-  replaceHelp: '使用至少 32 字节的随机值，编码为不带填充的 base64url。',
-  replaceError: '请输入 43–128 位英文字母、数字、连字符或下划线。',
-  replace: '替换密钥',
-  rotateTitle: '生成新的 API 密钥？',
-  rotateBody: '当前密钥会立即失效，基于它的所有 OAuth 授权也会被吊销。客户端需要更新。',
-  confirmRotate: '生成新密钥',
-  revokeTitle: '吊销 API 密钥？',
-  revokeBody: '在你生成或设置新密钥之前，所有客户端都将失去访问权限，所有 OAuth 授权也会被吊销。',
-  confirmRevoke: '吊销密钥',
-  replaceConfirmTitle: '替换 API 密钥？',
-  replaceConfirmBody: '当前密钥及基于它的所有 OAuth 授权会立即失效。',
-  confirmReplace: '替换密钥',
-  working: '正在处理…',
-  diagnostics: '诊断信息',
-  noDiagnostics: '暂无事件投递记录。',
-  ok: '完成',
-  saved: '设置已保存',
-  keyUpdated: 'API 密钥已更新',
-  err: {
-    timeout: '后台进程未及时响应。你的编辑已保留，请重试。',
-    unavailable: 'MCP Bridge for Orca 后台进程未运行。请确认插件已启用。',
-    unknown_method: '当前后台进程版本不支持此控制面板。',
-    capability_denied: 'Orca 拒绝了该请求。请检查插件权限。',
-    bad_reply: '后台进程返回了无法识别的响应。',
-    generic: '请求失败。',
-  },
-}
-
-const t: Strings = /^zh\b/i.test(env.locale || '') ? zh : en
+const locale = resolveLocale(env.locale)
+const t = catalogs[locale].panel
 
 // ───────────────────────────── state ─────────────────────────────
 
@@ -444,7 +191,7 @@ function tunnelOf(s: Snapshot): TunnelStatus {
 
 function errorText(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code
-  if (typeof code === 'string' && code in t.err) return t.err[code as keyof Strings['err']]
+  if (typeof code === 'string' && code in t.err) return t.err[code as keyof PanelStrings['err']]
   return t.err.generic
 }
 
@@ -549,9 +296,7 @@ async function run(id: string, area: Area, action: Action, opts: RunOpts = {}): 
   else {
     const text =
       opts.okText ??
-      (t === zh && r.toolCount !== undefined
-        ? '本机服务正常，当前权限下可用 ' + r.toolCount + ' 个工具。'
-        : r.message || t.ok)
+      (r.toolCount !== undefined ? plural(t.selfTestOk, r.toolCount, locale) : r.message || t.ok)
     say(area, 'success', text)
   }
   return true
@@ -627,7 +372,7 @@ async function confirmKeyAction(kind: 'rotate' | 'revoke' | 'replace'): Promise<
     'key',
     { op: kind, confirm: true, revision: revision() },
     {
-      okText: kind === 'rotate' ? t.keyUpdated : zhUI ? '密钥已吊销' : 'Key revoked',
+      okText: kind === 'rotate' ? t.keyUpdated : t.keyRevoked,
       onOk: () => set(confirm, null),
     },
   )
@@ -766,7 +511,6 @@ function ConfirmBox(props: {
   )
 }
 
-const zhUI = t === zh
 function Header(props: { s: Snapshot; dirty: boolean }) {
   const { s } = props
   const b = read(busy)
@@ -793,7 +537,7 @@ function Header(props: { s: Snapshot; dirty: boolean }) {
         </Row>
       </Row>
       <Switch
-        label={zhUI ? '启用 MCP 服务' : 'Enable MCP server'}
+        label={t.enableServer}
         checked={s.enabled !== false}
         disabled={!!b}
         onChange={async (enabled) => {
@@ -813,16 +557,14 @@ function Header(props: { s: Snapshot; dirty: boolean }) {
       <Inline area="power" />
       {s.enabled === false ? (
         <Text size="sm" muted>
-          {zhUI
-            ? '已暂停连接、任务派发和事件推送。正在运行的代理不受影响。'
-            : 'Connections, queued jobs and event delivery are paused. Running agents continue.'}
+          {t.pausedBody}
         </Text>
       ) : null}
       {s.active || s.pending ? (
         <Text size="sm" muted>
           {[
-            s.active && s.active + ' ' + (s.active === 1 && !zhUI ? 'active job' : t.activeJobs),
-            s.pending && s.pending + ' ' + (s.pending === 1 && !zhUI ? 'pending approval' : t.pending),
+            s.active && plural(t.activeJobs, s.active, locale),
+            s.pending && plural(t.pendingApprovals, s.pending, locale),
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -837,13 +579,13 @@ function Header(props: { s: Snapshot; dirty: boolean }) {
   )
 }
 
-const TUNNEL_BADGE: Record<TunnelStatus['status'], [Tone, keyof Strings]> = {
+const TUNNEL_BADGE = {
   off: ['neutral', 'tunnelOff'],
   downloading: ['accent', 'tunnelDownloading'],
   starting: ['accent', 'tunnelStarting'],
   ready: ['success', 'tunnelReady'],
   error: ['danger', 'tunnelError'],
-}
+} as const satisfies Record<TunnelStatus['status'], [Tone, keyof PanelStrings]>
 
 function policyName(p: Settings['policy']): string {
   return p === 'read' ? t.policyRead : p === 'dispatch' ? t.policyDispatch : t.policyFull
@@ -902,20 +644,12 @@ function TunnelCard(props: { s: Snapshot }) {
       />
       {tn.enabled ? (
         <Text size="xs" muted>
-          {zhUI
-            ? '插件加载时自动连接，断线后自动重试。'
-            : 'Auto-connects on startup and retries after a disconnect.'}
+          {t.tunnelAutoConnect}
         </Text>
       ) : null}
       <Inline area="tunnel" />
       <Collapsible
-        title={
-          !tn.id
-            ? zhUI
-              ? '配置隧道'
-              : 'Set up tunnel'
-            : (zhUI ? '隧道设置' : 'Tunnel settings') + ' · ' + t[key]
-        }
+        title={!tn.id ? t.setUpTunnel : t.tunnelSettings + ' · ' + t[key]}
         open={read(expanded)}
         onChange={(v) => {
           set(expanded, v)
@@ -929,8 +663,8 @@ function TunnelCard(props: { s: Snapshot }) {
           {running ? (
             <Row gap="sm" align="center" justify="between" wrap>
               <Row gap="sm" align="center">
-                <Badge tone={tone}>{t[key] as string}</Badge>
-                {transitional ? <Spinner label={t[key] as string} labelHidden /> : null}
+                <Badge tone={tone}>{t[key]}</Badge>
+                {transitional ? <Spinner label={t[key]} labelHidden /> : null}
               </Row>
               {running && tn.id ? (
                 <Row gap="xs" align="center">
@@ -967,16 +701,9 @@ function TunnelCard(props: { s: Snapshot }) {
                 </Text>
                 <Text size="sm">1 · {t.finish1}</Text>
                 <Text size="sm">2 · {t.finish2}</Text>
-                <Text size="sm">
-                  3 ·{' '}
-                  {tn.oauth
-                    ? zhUI
-                      ? '选择 OAuth，在本机浏览器输入 Orca API 密钥。'
-                      : 'Select OAuth and enter the Orca API key in a browser on this computer.'
-                    : t.finish3}
-                </Text>
+                <Text size="sm">3 · {tn.oauth ? t.finish3OAuth : t.finish3}</Text>
                 <Text size="xs" muted>
-                  {tn.oauth ? (zhUI ? '权限上限' : 'Access limit') : t.finishNote}{' '}
+                  {tn.oauth ? t.accessLimit : t.finishNote}{' '}
                   <Badge tone={s.config.policy === 'full' ? 'warning' : 'neutral'}>
                     {policyName(s.config.policy)}
                   </Badge>
@@ -988,23 +715,17 @@ function TunnelCard(props: { s: Snapshot }) {
           {!tn.enabled ? (
             <Stack gap="xs">
               <Select
-                label={zhUI ? 'ChatGPT 认证方式' : 'ChatGPT authentication'}
+                label={t.authMode}
                 value={oauth ? 'oauth' : 'shared'}
                 options={[
-                  { value: 'shared', label: 'No authentication' },
-                  { value: 'oauth', label: zhUI ? 'OAuth（实验）' : 'OAuth (experimental)' },
+                  { value: 'shared', label: t.authNone },
+                  { value: 'oauth', label: t.authOAuth },
                 ]}
                 disabled={!!b}
                 onChange={(v) => set(oauthChoice, v === 'oauth')}
               />
               <Text size="xs" muted>
-                {oauth
-                  ? zhUI
-                    ? '请在运行 Orca 的电脑上打开授权页，输入 Orca API 密钥。'
-                    : 'Authorize in a browser on this computer using the Orca API key.'
-                  : zhUI
-                    ? '隧道自动认证。所有使用者共享当前权限。'
-                    : 'The tunnel authenticates to Orca. Users share the saved permissions.'}
+                {oauth ? t.authOAuthHelp : t.authNoneHelp}
               </Text>
             </Stack>
           ) : null}
@@ -1070,20 +791,14 @@ function TunnelCard(props: { s: Snapshot }) {
               </Stack>
               <Stack gap="sm">
                 <Text size="xs" muted>
-                  {oauth
-                    ? zhUI
-                      ? '需要在本机浏览器完成授权。'
-                      : 'Browser authorization must happen on this computer.'
-                    : t.step3Body}
+                  {oauth ? t.oauthLocalOnly : t.step3Body}
                 </Text>
                 <Text size="sm" weight="medium">
                   {policyName(s.config.policy)}
                 </Text>
                 {!s.keyActive || !s.online ? (
                   <Text tone="danger" size="sm">
-                    {t === zh
-                      ? '请先启动服务并生成 API 密钥。'
-                      : 'Start the server and generate an API key first.'}
+                    {t.needServerKey}
                   </Text>
                 ) : null}
                 <Row gap="sm" justify="end" wrap>
@@ -1176,7 +891,7 @@ function ConnectCard(props: { s: Snapshot }) {
             </Button>
           ) : (
             <Button size="sm" disabled={!!b} onPress={() => set(keyOpen, true)}>
-              {zhUI ? '设置密钥' : 'Set up key'}
+              {t.setUpKey}
             </Button>
           )}
         </Grid>
@@ -1312,9 +1027,7 @@ function AccessCard(props: { d: Draft }) {
           </Box>
         </Row>
         <Text size="xs" muted>
-          {zhUI
-            ? '超出上限的任务会排队。同一工作区一次只运行一个任务。'
-            : 'Extra jobs wait in line. Each workspace runs one job at a time.'}
+          {t.queueHelp}
         </Text>
       </Stack>
     </Stack>
@@ -1411,15 +1124,7 @@ function KeyCard(props: { s: Snapshot }) {
             <Field
               label={t.replaceLabel}
               description={t.replaceHelp}
-              error={
-                /^sk-/i.test(key.trim())
-                  ? zhUI
-                    ? 'OpenAI 密钥请填在 ChatGPT 隧道设置中。'
-                    : 'Enter OpenAI keys in ChatGPT Tunnel settings.'
-                  : keyBad
-                    ? t.replaceError
-                    : undefined
-              }
+              error={/^sk-/i.test(key.trim()) ? t.openAiKeyElsewhere : keyBad ? t.replaceError : undefined}
             >
               <Input
                 label={t.replaceLabel}

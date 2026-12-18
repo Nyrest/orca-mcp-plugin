@@ -50,7 +50,7 @@ export default async function activate(orca: Context['orca']) {
   const store = storage(orca),
     secrets = storage(orca, true)
   const notify = (body: string) =>
-    orca.host.call('notifications.show', { title: 'MCP Bridge for Orca', body }).catch(() => {})
+    orca.host.call('notifications.show', { title: 'MCP Server for Orca', body }).catch(() => {})
   let enabled = true,
     effective = config({}),
     server: Server | undefined,
@@ -100,7 +100,7 @@ export default async function activate(orca: Context['orca']) {
       await run(['plugin', 'open', matches[0].pluginKey, '--panel', 'control', '--environment', 'local'])
       return ''
     } catch {
-      return 'Open a workspace and choose MCP Bridge for Orca in the right sidebar. ' + describe()
+      return 'Open a workspace and choose MCP Server for Orca in the right sidebar. ' + describe()
     }
   })
   try {

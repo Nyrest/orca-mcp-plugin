@@ -1,6 +1,7 @@
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
 import type { Actor, Scope, Store } from './types'
+import { catalogs, format, negotiate } from './i18n'
 import type { Config } from './network'
 export const random = () => randomBytes(32).toString('base64url')
 const hash = (s: string) => createHash('sha256').update(s).digest('base64url')
@@ -226,13 +227,23 @@ export class Auth {
         expires: now + 300000,
         epoch: this.epoch,
       })
+      const locale = negotiate(res.req.headers['accept-language'])
+      const t = catalogs[locale].auth
+      const returnTo = format(escapeHtml(t.returnTo), {
+        client: '<strong>' + escapeHtml(redirect) + '</strong>',
+      })
+      const allowAccess = format(escapeHtml(t.allowAccess), {
+        scopes: '<strong>' + escapeHtml(requested.join(', ')) + '</strong>',
+      })
       res.writeHead(200, {
+        Vary: 'Accept-Language',
+        'Content-Language': locale,
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Security-Policy':
           "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; style-src 'unsafe-inline'",
       })
       res.end(
-        `<!doctype html><meta name="viewport" content="width=device-width"><title>Authorize MCP Bridge for Orca</title><style>body{font:16px/1.55 system-ui;max-width:28rem;margin:10vh auto;padding:1rem;overflow-wrap:anywhere;color:#192832}input,button{font:inherit;display:block;padding:.6rem;width:100%;box-sizing:border-box;margin:.6rem 0}button{background:#125f58;color:white;border:none;border-radius:.4rem}</style><h1>Connect to MCP Bridge for Orca</h1><p>Return to <strong>${escapeHtml(redirect)}</strong></p><p>Allow access for 30 days to <strong>${requested.join(', ')}</strong> within Orca’s configured hosts and projects.</p><form method="post" action="/authorize"><input type="hidden" name="nonce" value="${nonce}"><label>Orca API key<input type="password" name="key" autocomplete="off" required></label><button>Authorize connection</button></form>`,
+        `<!doctype html><html lang="${locale}"><meta name="viewport" content="width=device-width"><title>${escapeHtml(t.title)}</title><style>body{font:16px/1.55 system-ui;max-width:28rem;margin:10vh auto;padding:1rem;overflow-wrap:anywhere;color:#192832}input,button{font:inherit;display:block;padding:.6rem;width:100%;box-sizing:border-box;margin:.6rem 0}button{background:#125f58;color:white;border:none;border-radius:.4rem}</style><h1>${escapeHtml(t.heading)}</h1><p>${returnTo}</p><p>${allowAccess}</p><form method="post" action="/authorize"><input type="hidden" name="nonce" value="${nonce}"><label>${escapeHtml(t.keyLabel)}<input type="password" name="key" autocomplete="off" required></label><button>${escapeHtml(t.button)}</button></form></html>`,
       )
       return
     }

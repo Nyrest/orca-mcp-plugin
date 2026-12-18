@@ -4182,8 +4182,8 @@ var require_utils = __commonJS({
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
-    function reescapeHostDelimiters(host2, isIP3) {
-      const re = isIP3 ? HOST_DELIM_NO_COLON_RE : HOST_DELIM_RE;
+    function reescapeHostDelimiters(host2, isIP4) {
+      const re = isIP4 ? HOST_DELIM_NO_COLON_RE : HOST_DELIM_RE;
       re.lastIndex = 0;
       return host2.replace(re, (ch) => HOST_DELIMS[ch]);
     }
@@ -4880,12 +4880,12 @@ var require_fast_uri = __commonJS({
       const host2 = matches3[4];
       return hasMalformedPercentEncoding(matches3[3]) || host2 !== void 0 && !isIPLiteral(host2) && hasMalformedPercentEncoding(host2) || hasMalformedPercentEncoding(matches3[6]) || hasMalformedPercentEncoding(matches3[7]) || hasMalformedPercentEncoding(matches3[8]);
     }
-    function canonicalizeHost(parsed, options, schemeHandler, isIP3) {
-      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP3)) {
+    function canonicalizeHost(parsed, options, schemeHandler, isIP4) {
+      if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP4)) {
         parsed.error = parsed.error || MALFORMED_HOST_ERROR;
         return true;
       }
-      if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP3 === false && nonSimpleDomain(parsed.host)) {
+      if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP4 === false && nonSimpleDomain(parsed.host)) {
         let url2;
         try {
           url2 = new URL("http://" + parsed.host);
@@ -4901,9 +4901,9 @@ var require_fast_uri = __commonJS({
       }
       return false;
     }
-    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP3) {
+    function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP4) {
       return Boolean(
-        parsed.host && isIP3 === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
+        parsed.host && isIP4 === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host)
       );
     }
     function isHostOnlyURL(url2) {
@@ -4926,7 +4926,7 @@ var require_fast_uri = __commonJS({
       let malformedHost = false;
       let malformedIPLiteral = false;
       let malformedScheme = false;
-      let isIP3 = false;
+      let isIP4 = false;
       if (options.reference === "suffix") {
         if (options.scheme) {
           uri = options.scheme + ":" + uri;
@@ -4988,15 +4988,15 @@ var require_fast_uri = __commonJS({
             const bracketedIPLiteral = isIPLiteral(parsed.host);
             const hasIPLiteralBracket = parsed.host.indexOf("[") !== -1 || parsed.host.indexOf("]") !== -1;
             const ipv6result = normalizeIPv6(parsed.host);
-            isIP3 = ipv6result.isIPV6 || ipv6result.isIPVFuture === true;
+            isIP4 = ipv6result.isIPV6 || ipv6result.isIPVFuture === true;
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
-            parsed.host = isIP3 ? ipv6result.host : ipv6result.host.toLowerCase();
+            parsed.host = isIP4 ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
               parsed.error = parsed.error || MALFORMED_HOST_ERROR;
               malformedAuthorityOrPort = true;
             }
           } else {
-            isIP3 = true;
+            isIP4 = true;
           }
         }
         if (parsed.scheme === void 0 && parsed.userinfo === void 0 && parsed.host === void 0 && parsed.port === void 0 && parsed.query === void 0 && !parsed.path) {
@@ -5013,14 +5013,14 @@ var require_fast_uri = __commonJS({
         }
         const schemeHandler = getSchemeHandler(options.scheme || parsed.scheme);
         if (!malformedIPLiteral) {
-          malformedHost = canonicalizeHost(parsed, options, schemeHandler, isIP3);
+          malformedHost = canonicalizeHost(parsed, options, schemeHandler, isIP4);
         }
         if (uri.indexOf("%") !== -1 && parsed.host !== void 0 && !malformedIPLiteral) {
-          let host2 = isIP3 ? parsed.host : normalizePercentEncoding(parsed.host, true);
-          if (!isIP3) {
+          let host2 = isIP4 ? parsed.host : normalizePercentEncoding(parsed.host, true);
+          if (!isIP4) {
             host2 = normalizePercentEncoding(host2.toLowerCase());
           }
-          parsed.host = isIP3 || options.scheme !== "null" ? reescapeHostDelimiters(host2, isIP3) : host2;
+          parsed.host = isIP4 || options.scheme !== "null" ? reescapeHostDelimiters(host2, isIP4) : host2;
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -5483,10 +5483,10 @@ var require_core = __commonJS({
         return this;
       }
       // Add format
-      addFormat(name, format) {
-        if (typeof format == "string")
-          format = new RegExp(format);
-        this.formats[name] = format;
+      addFormat(name, format2) {
+        if (typeof format2 == "string")
+          format2 = new RegExp(format2);
+        this.formats[name] = format2;
         return this;
       }
       errorsText(errors = this.errors, { separator = ", ", dataVar = "data" } = {}) {
@@ -5604,9 +5604,9 @@ var require_core = __commonJS({
     }
     function addInitialFormats() {
       for (const name in this.opts.formats) {
-        const format = this.opts.formats[name];
-        if (format)
-          this.addFormat(name, format);
+        const format2 = this.opts.formats[name];
+        if (format2)
+          this.addFormat(name, format2);
       }
     }
     function addInitialKeywords(defs) {
@@ -7289,18 +7289,18 @@ var require_format = __commonJS({
           });
           const fDef = gen.const("fDef", (0, codegen_1._)`${fmts}[${schemaCode}]`);
           const fType = gen.let("fType");
-          const format = gen.let("format");
-          gen.if((0, codegen_1._)`typeof ${fDef} == "object" && !(${fDef} instanceof RegExp)`, () => gen.assign(fType, (0, codegen_1._)`${fDef}.type || "string"`).assign(format, (0, codegen_1._)`${fDef}.validate`), () => gen.assign(fType, (0, codegen_1._)`"string"`).assign(format, fDef));
+          const format2 = gen.let("format");
+          gen.if((0, codegen_1._)`typeof ${fDef} == "object" && !(${fDef} instanceof RegExp)`, () => gen.assign(fType, (0, codegen_1._)`${fDef}.type || "string"`).assign(format2, (0, codegen_1._)`${fDef}.validate`), () => gen.assign(fType, (0, codegen_1._)`"string"`).assign(format2, fDef));
           cxt.fail$data((0, codegen_1.or)(unknownFmt(), invalidFmt()));
           function unknownFmt() {
             if (opts.strictSchema === false)
               return codegen_1.nil;
-            return (0, codegen_1._)`${schemaCode} && !${format}`;
+            return (0, codegen_1._)`${schemaCode} && !${format2}`;
           }
           function invalidFmt() {
-            const callFormat = schemaEnv.$async ? (0, codegen_1._)`(${fDef}.async ? await ${format}(${data}) : ${format}(${data}))` : (0, codegen_1._)`${format}(${data})`;
-            const validData = (0, codegen_1._)`(typeof ${format} == "function" ? ${callFormat} : ${format}.test(${data}))`;
-            return (0, codegen_1._)`${format} && ${format} !== true && ${fType} === ${ruleType} && !${validData}`;
+            const callFormat = schemaEnv.$async ? (0, codegen_1._)`(${fDef}.async ? await ${format2}(${data}) : ${format2}(${data}))` : (0, codegen_1._)`${format2}(${data})`;
+            const validData = (0, codegen_1._)`(typeof ${format2} == "function" ? ${callFormat} : ${format2}.test(${data}))`;
+            return (0, codegen_1._)`${format2} && ${format2} !== true && ${fType} === ${ruleType} && !${validData}`;
           }
         }
         function validateFormat() {
@@ -7311,7 +7311,7 @@ var require_format = __commonJS({
           }
           if (formatDef === true)
             return;
-          const [fmtType, format, fmtRef] = getFormat(formatDef);
+          const [fmtType, format2, fmtRef] = getFormat(formatDef);
           if (fmtType === ruleType)
             cxt.pass(validCondition());
           function unknownFormat() {
@@ -7338,7 +7338,7 @@ var require_format = __commonJS({
                 throw new Error("async format in sync schema");
               return (0, codegen_1._)`await ${fmtRef}(${data})`;
             }
-            return typeof format == "function" ? (0, codegen_1._)`${fmtRef}(${data})` : (0, codegen_1._)`${fmtRef}.test(${data})`;
+            return typeof format2 == "function" ? (0, codegen_1._)`${fmtRef}(${data})` : (0, codegen_1._)`${fmtRef}.test(${data})`;
           }
         }
       }
@@ -7353,8 +7353,8 @@ var require_format2 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     var format_1 = require_format();
-    var format = [format_1.default];
-    exports.default = format;
+    var format2 = [format_1.default];
+    exports.default = format2;
   }
 });
 
@@ -7996,17 +7996,17 @@ var require_limit = __commonJS({
           cxt.fail$data((0, codegen_1.or)((0, codegen_1._)`typeof ${fmt} != "object"`, (0, codegen_1._)`${fmt} instanceof RegExp`, (0, codegen_1._)`typeof ${fmt}.compare != "function"`, compareCode(fmt)));
         }
         function validateFormat() {
-          const format = fCxt.schema;
-          const fmtDef = self.formats[format];
+          const format2 = fCxt.schema;
+          const fmtDef = self.formats[format2];
           if (!fmtDef || fmtDef === true)
             return;
           if (typeof fmtDef != "object" || fmtDef instanceof RegExp || typeof fmtDef.compare != "function") {
-            throw new Error(`"${keyword}": format "${format}" does not define "compare" function`);
+            throw new Error(`"${keyword}": format "${format2}" does not define "compare" function`);
           }
           const fmt = gen.scopeValue("formats", {
-            key: format,
+            key: format2,
             ref: fmtDef,
-            code: opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(format)}` : void 0
+            code: opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(format2)}` : void 0
           });
           cxt.fail$data(compareCode(fmt));
         }
@@ -8076,9 +8076,9 @@ var require_content_type = __commonJS({
     var QESC_REGEXP = /\\([\u000b\u0020-\u00ff])/g;
     var QUOTE_REGEXP = /([\\"])/g;
     var TYPE_REGEXP = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+\/[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
-    exports.format = format;
+    exports.format = format2;
     exports.parse = parse5;
-    function format(obj) {
+    function format2(obj) {
       if (!obj || typeof obj !== "object") {
         throw new TypeError("argument obj is required");
       }
@@ -11708,14 +11708,14 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   const desc = Object.getOwnPropertyDescriptor(def, "shape");
   const sh = desc?.get ? desc.get.raw : def.shape ?? {};
   if (sh) {
-    const get = () => {
+    const get2 = () => {
       const newSh = { ...sh };
       Object.defineProperty(def, "shape", { value: newSh });
-      get.raw = newSh;
+      get2.raw = newSh;
       return newSh;
     };
-    get.raw = sh;
-    Object.defineProperty(def, "shape", { get });
+    get2.raw = sh;
+    Object.defineProperty(def, "shape", { get: get2 });
   }
   const _normalized = cached(() => normalizeDef(def));
   defineLazyInternal(inst, "propValues", (zod) => {
@@ -13250,26 +13250,26 @@ function isRecursive(inst, stack, resolve) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve);
-      if (answer > result)
-        result = answer;
+      const answer2 = isRecursive(child, stack, resolve);
+      if (answer2 > result)
+        result = answer2;
     }
   };
   const shape = (sh, spread) => {
-    let answer = NONE;
+    let answer2 = NONE;
     for (const key3 of Reflect.ownKeys(sh)) {
       const desc = Object.getOwnPropertyDescriptor(sh, key3);
       if (spread && !desc.enumerable)
         continue;
       const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve) : NONE;
-      if (child > answer)
-        answer = child;
+      if (child > answer2)
+        answer2 = child;
     }
-    return answer;
+    return answer2;
   };
-  const merge2 = (answer) => {
-    if (answer > result)
-      result = answer;
+  const merge2 = (answer2) => {
+    if (answer2 > result)
+      result = answer2;
   };
   const def = inst._zod.def;
   const kind = def.type;
@@ -13372,10 +13372,10 @@ function isRecursive(inst, stack, resolve) {
   stack.delete(inst);
   return settle(inst, result);
 }
-function settle(inst, answer) {
-  if (answer !== ASSUMED)
-    recursive.set(inst, answer === PROVEN);
-  return answer;
+function settle(inst, answer2) {
+  if (answer2 !== ASSUMED)
+    recursive.set(inst, answer2 === PROVEN);
+  return answer2;
 }
 function isRecursiveSchema(inst) {
   return isRecursive(inst, /* @__PURE__ */ new Set(), true) !== NONE;
@@ -21435,8 +21435,8 @@ function generateMultipleOfCheck(doc, ctx, def, accessor) {
   }
 }
 function generateNumberFormatCheck(doc, def, accessor) {
-  const format = def.format;
-  switch (format) {
+  const format2 = def.format;
+  switch (format2) {
     case "safeint":
       doc.write(`if (!Number.isSafeInteger(${accessor})) return INVALID;`);
       break;
@@ -21453,16 +21453,16 @@ function generateNumberFormatCheck(doc, def, accessor) {
       doc.write(`if (!Number.isFinite(${accessor})) return INVALID;`);
       break;
     default: {
-      void format;
-      throw new ZodCompileUnsupportedError(`number format ${format}`);
+      void format2;
+      throw new ZodCompileUnsupportedError(`number format ${format2}`);
     }
   }
 }
 function generateBigIntFormatCheck(doc, def, accessor) {
-  const format = def.format;
-  if (!format)
+  const format2 = def.format;
+  if (!format2)
     return;
-  switch (format) {
+  switch (format2) {
     case "int64":
       doc.write(`if (${accessor} < -9223372036854775808n || ${accessor} > 9223372036854775807n) return INVALID;`);
       break;
@@ -21470,8 +21470,8 @@ function generateBigIntFormatCheck(doc, def, accessor) {
       doc.write(`if (${accessor} < 0n || ${accessor} > 18446744073709551615n) return INVALID;`);
       break;
     default: {
-      void format;
-      throw new ZodCompileUnsupportedError(`bigint format ${format}`);
+      void format2;
+      throw new ZodCompileUnsupportedError(`bigint format ${format2}`);
     }
   }
 }
@@ -21652,8 +21652,8 @@ function generateStringFormatCheck(doc, ctx, def, accessor, needsValue = true) {
     doc.write(`if (!${patternConst}.test(${accessor})) return INVALID;`);
     return accessor;
   }
-  const format = def.format;
-  switch (format) {
+  const format2 = def.format;
+  switch (format2) {
     case "regex":
       throw new ZodCompileUnsupportedError("regex format without a pattern");
     case "lowercase":
@@ -21676,8 +21676,8 @@ function generateStringFormatCheck(doc, ctx, def, accessor, needsValue = true) {
       break;
     }
     default: {
-      void format;
-      throw new ZodCompileUnsupportedError(`string format ${format}`);
+      void format2;
+      throw new ZodCompileUnsupportedError(`string format ${format2}`);
     }
   }
   return accessor;
@@ -23768,12 +23768,12 @@ function _stringbool(Classes, _params) {
   return codec2;
 }
 // @__NO_SIDE_EFFECTS__
-function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
+function _stringFormat(Class2, format2, fnOrRegex, _params = {}) {
   const params = normalizeParams(_params);
   const def = {
     check: "string_format",
     type: "string",
-    format,
+    format: format2,
     fn: typeof fnOrRegex === "function" ? fnOrRegex : (val) => fnOrRegex.test(val),
     ...params
   };
@@ -24339,9 +24339,9 @@ var addPattern = (agg, pattern) => {
 var intersectMime = (agg, mime) => {
   agg.mime = agg.mime ? agg.mime.filter((m) => mime.includes(m)) : [...mime];
 };
-var setFormat = (agg, format) => {
-  agg.format = format;
-  if (format.includes("int"))
+var setFormat = (agg, format2) => {
+  agg.format = format2;
+  if (format2.includes("int"))
     agg.isInt = true;
 };
 var minContributor = (agg, def) => narrowMin(agg, "minimum", def.minimum);
@@ -24419,16 +24419,16 @@ var exactPattern = (p) => exactPatterns.get(p) ?? p;
 var stringProcessor = (schema, ctx, _json, _params) => {
   const json3 = _json;
   json3.type = "string";
-  const { minimum, maximum, format, patterns, contentEncoding, laxFormat } = aggregateChecks(schema);
+  const { minimum, maximum, format: format2, patterns, contentEncoding, laxFormat } = aggregateChecks(schema);
   if (typeof minimum === "number")
     json3.minLength = minimum;
   if (typeof maximum === "number")
     json3.maxLength = maximum;
-  if (format) {
-    json3.format = formatMap[format] ?? format;
+  if (format2) {
+    json3.format = formatMap[format2] ?? format2;
     if (json3.format === "")
       delete json3.format;
-    if (format === "time" || laxFormat) {
+    if (format2 === "time" || laxFormat) {
       delete json3.format;
     }
   }
@@ -24806,7 +24806,7 @@ function stringifyKeyNames(bySchema, json3, visited) {
   const values = json3.enum ?? (json3.const !== void 0 ? [json3.const] : void 0);
   if (!numericType && !values?.some((v) => typeof v === "number"))
     return json3;
-  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id4, ...rest } = json3;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format: format2, id: id4, ...rest } = json3;
   if (rest.enum)
     rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
   else if (typeof rest.const === "number")
@@ -25942,8 +25942,8 @@ var ZodCustomStringFormat = /* @__PURE__ */ $constructor("ZodCustomStringFormat"
   $ZodCustomStringFormat.init(inst, def);
   ZodStringFormat.init(inst, def);
 });
-function stringFormat(format, fnOrRegex, _params = {}) {
-  return _stringFormat(ZodCustomStringFormat, format, fnOrRegex, _params);
+function stringFormat(format2, fnOrRegex, _params = {}) {
+  return _stringFormat(ZodCustomStringFormat, format2, fnOrRegex, _params);
 }
 function hostname2(_params) {
   return _stringFormat(ZodCustomStringFormat, "hostname", hostname, _params);
@@ -25956,11 +25956,11 @@ function currencyCode2(_params) {
 }
 function hash(alg, params) {
   const enc = params?.enc ?? "hex";
-  const format = `${alg}_${enc}`;
-  const regex = regexes_exports[format];
+  const format2 = `${alg}_${enc}`;
+  const regex = regexes_exports[format2];
   if (!regex)
-    throw new Error(`Unrecognized hash format: ${format}`);
-  return _stringFormat(ZodCustomStringFormat, format, regex, params);
+    throw new Error(`Unrecognized hash format: ${format2}`);
+  return _stringFormat(ZodCustomStringFormat, format2, regex, params);
 }
 var ZodNumber = /* @__PURE__ */ $constructor(
   "ZodNumber",
@@ -27325,58 +27325,58 @@ function convertBaseSchema(schema, ctx) {
     case "string": {
       let stringSchema = z.string();
       if (schema.format) {
-        const format = schema.format;
-        if (format === "email") {
+        const format2 = schema.format;
+        if (format2 === "email") {
           stringSchema = stringSchema.check(z.email());
-        } else if (format === "uri" || format === "uri-reference") {
+        } else if (format2 === "uri" || format2 === "uri-reference") {
           stringSchema = stringSchema.check(z.url());
-        } else if (format === "uuid" || format === "guid") {
+        } else if (format2 === "uuid" || format2 === "guid") {
           stringSchema = stringSchema.check(z.uuid());
-        } else if (format === "date-time") {
+        } else if (format2 === "date-time") {
           stringSchema = stringSchema.check(z.iso.datetime({ offset: true }));
-        } else if (format === "date") {
+        } else if (format2 === "date") {
           stringSchema = stringSchema.check(z.iso.date());
-        } else if (format === "time") {
+        } else if (format2 === "time") {
           stringSchema = stringSchema.check(z.regex(fullTime));
-        } else if (format === "duration") {
+        } else if (format2 === "duration") {
           stringSchema = stringSchema.check(z.iso.duration());
-        } else if (format === "hostname") {
+        } else if (format2 === "hostname") {
           stringSchema = stringSchema.check(z.hostname());
-        } else if (format === "ipv4") {
+        } else if (format2 === "ipv4") {
           stringSchema = stringSchema.check(z.ipv4());
-        } else if (format === "ipv6") {
+        } else if (format2 === "ipv6") {
           stringSchema = stringSchema.check(z.ipv6());
-        } else if (format === "mac") {
+        } else if (format2 === "mac") {
           stringSchema = stringSchema.check(z.mac());
-        } else if (format === "cidr") {
+        } else if (format2 === "cidr") {
           stringSchema = stringSchema.check(z.cidrv4());
-        } else if (format === "cidr-v6") {
+        } else if (format2 === "cidr-v6") {
           stringSchema = stringSchema.check(z.cidrv6());
-        } else if (format === "base64") {
+        } else if (format2 === "base64") {
           stringSchema = stringSchema.check(z.base64());
-        } else if (format === "base64url") {
+        } else if (format2 === "base64url") {
           stringSchema = stringSchema.check(z.base64url());
-        } else if (format === "e164") {
+        } else if (format2 === "e164") {
           stringSchema = stringSchema.check(z.e164());
-        } else if (format === "credit_card") {
+        } else if (format2 === "credit_card") {
           stringSchema = stringSchema.check(z.creditCard());
-        } else if (format === "iban") {
+        } else if (format2 === "iban") {
           stringSchema = stringSchema.check(z.iban());
-        } else if (format === "jwt") {
+        } else if (format2 === "jwt") {
           stringSchema = stringSchema.check(z.jwt());
-        } else if (format === "emoji") {
+        } else if (format2 === "emoji") {
           stringSchema = stringSchema.check(z.emoji());
-        } else if (format === "nanoid") {
+        } else if (format2 === "nanoid") {
           stringSchema = stringSchema.check(z.nanoid());
-        } else if (format === "cuid") {
+        } else if (format2 === "cuid") {
           stringSchema = stringSchema.check(z.cuid());
-        } else if (format === "cuid2") {
+        } else if (format2 === "cuid2") {
           stringSchema = stringSchema.check(z.cuid2());
-        } else if (format === "ulid") {
+        } else if (format2 === "ulid") {
           stringSchema = stringSchema.check(z.ulid());
-        } else if (format === "xid") {
+        } else if (format2 === "xid") {
           stringSchema = stringSchema.check(z.xid());
-        } else if (format === "ksuid") {
+        } else if (format2 === "ksuid") {
           stringSchema = stringSchema.check(z.ksuid());
         }
       }
@@ -27892,6 +27892,1807 @@ function date4(params) {
 
 // src/auth.ts
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
+
+// src/i18n/locales/en.ts
+var catalog = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "Loading MCP Server for Orca\u2026",
+    loadFailed: "Could not reach the MCP Server for Orca worker",
+    online: "Running",
+    offline: "Stopped",
+    unsaved: "Unsaved changes",
+    keyActive: "Active",
+    keyMissing: "Not set",
+    refresh: "Refresh",
+    refreshing: "Refreshing\u2026",
+    test: "Run local self-test",
+    testing: "Testing\u2026",
+    retry: "Restart server",
+    restarting: "Restarting\u2026",
+    copied: "Copied",
+    copying: "Copying\u2026",
+    // Tunnel
+    tunnelTitle: "ChatGPT Tunnel",
+    tunnelDesc: "No public URL or VPN needed.",
+    tunnelOff: "Off",
+    tunnelDownloading: "Downloading runtime",
+    tunnelStarting: "Starting",
+    tunnelReady: "Connected",
+    tunnelError: "Needs attention",
+    openTunnels: "Get ID",
+    tunnelId: "Tunnel ID",
+    tunnelIdError: "Paste the complete ID from OpenAI Tunnels.",
+    step2Body: "Choose Restricted with Tunnels Read and Use. Saved in Orca Secrets until forgotten.",
+    openKeys: "Get key",
+    runtimeKey: "OpenAI API key",
+    runtimeKeyError: "Paste an OpenAI API key starting with sk-.",
+    runtimeKeyAdmin: "Admin keys are not accepted. Use a standard project key.",
+    runtimeKeyReuse: "Leave blank to retry with the key already in use.",
+    step3Body: "Orca downloads and verifies the OpenAI runtime. All tunnel users share this access level.",
+    connect: "Connect tunnel",
+    connecting: "Connecting\u2026",
+    retryTunnel: "Retry",
+    downloadingBody: "Downloading and verifying the official OpenAI tunnel runtime\u2026",
+    startingBody: "Starting the tunnel runtime\u2026",
+    finishTitle: "Finish in ChatGPT",
+    finish1: "Open Plugins and choose Add custom MCP server.",
+    finish2: "Pick Tunnel as the connection and paste the same tunnel ID.",
+    finish3: "Select No authentication. The tunnel authenticates to Orca.",
+    finishNote: "Everyone who can use this tunnel shares access with the current Orca policy:",
+    copyId: "Copy ID",
+    disconnect: "Forget credentials",
+    disconnecting: "Disconnecting\u2026",
+    stopTitle: "Forget tunnel credentials?",
+    stopBody: "ChatGPT loses access through this tunnel and Orca forgets the runtime key. You will need a key to connect again.",
+    confirmStop: "Forget",
+    // Other clients
+    connectTitle: "MCP endpoint",
+    noEndpoints: "No endpoint is reachable with the saved settings.",
+    copyUrl: "Copy URL",
+    kind: { local: "This computer", lan: "LAN", vpn: "VPN", internet: "Internet" },
+    networkTitle: "Network",
+    networkDesc: "Local and LAN access is always on.",
+    port: "Port",
+    portError: "Enter a whole number from 1024 to 65535.",
+    vpn: "Allow VPN",
+    internet: "Allow Internet",
+    internetHelp: "For your own HTTPS reverse proxy. Not needed for the ChatGPT tunnel. This switch alone does not create a tunnel or DNS record.",
+    origin: "Public HTTPS origin",
+    originHelp: "For example https://orca.example.org, without /mcp.",
+    originError: "Use https://host or https://host:port with no path, query or credentials.",
+    originRequired: "Internet access needs a public HTTPS origin.",
+    proxy: "Trusted proxy IP",
+    proxyHelp: "Optional. Forwarded headers are honored only from this address. Leave blank for a proxy on this computer.",
+    proxyError: "Enter a single IPv4 or IPv6 address.",
+    accessTitle: "Permissions",
+    policy: "Access policy",
+    policyRead: "Read only",
+    policyReadHelp: "List hosts, workspaces, sessions, jobs and events.",
+    policyDispatch: "Read and dispatch",
+    policyDispatchHelp: "Clients can change workspaces and run agents that edit files.",
+    policyFull: "All operations",
+    policyFullHelp: "Also terminal input, approval decisions and destructive actions.",
+    parallelism: "Concurrent jobs per host",
+    save: "Save changes",
+    saving: "Saving\u2026",
+    discard: "Discard",
+    fixErrors: "Fix the highlighted fields to save.",
+    staleTitle: "Settings changed elsewhere",
+    staleBody: "The saved configuration changed after you started editing. Keep your edits to save them over it, or load the saved values.",
+    keepMine: "Keep my edits",
+    loadSaved: "Load saved values",
+    cancel: "Cancel",
+    keyTitle: "Orca API key",
+    keyDesc: "Use this key as the Bearer token for the MCP endpoint above. Orca stores it in Secrets.",
+    copyKey: "Copy API key",
+    rotate: "Generate new key",
+    revoke: "Revoke",
+    replaceTitle: "Use your own key",
+    replaceLabel: "Replacement key",
+    replaceHelp: "Use 32 or more random bytes encoded as unpadded base64url.",
+    replaceError: "Use 43\u2013128 letters, digits, hyphens or underscores.",
+    replace: "Replace key",
+    rotateTitle: "Generate a new API key?",
+    rotateBody: "The current key stops working immediately and every OAuth grant made with it is revoked. Clients must be updated.",
+    confirmRotate: "Generate new key",
+    revokeTitle: "Revoke the API key?",
+    revokeBody: "All clients lose access and every OAuth grant is revoked until you generate or set a new key.",
+    confirmRevoke: "Revoke key",
+    replaceConfirmTitle: "Replace the API key?",
+    replaceConfirmBody: "The current key and every OAuth grant made with it stop working immediately.",
+    confirmReplace: "Replace key",
+    working: "Working\u2026",
+    diagnostics: "Diagnostics",
+    noDiagnostics: "No event deliveries yet.",
+    ok: "Done",
+    saved: "Settings saved",
+    keyUpdated: "API key updated",
+    err: {
+      timeout: "The worker did not answer in time. Your edits are kept; try again.",
+      unavailable: "The MCP Server for Orca worker is not running. Check that the plugin is enabled.",
+      unknown_method: "This version of the worker does not support the control panel.",
+      capability_denied: "Orca denied the request. Check the plugin permissions.",
+      bad_reply: "The worker sent an unexpected reply.",
+      generic: "The request failed."
+    },
+    authNone: "No authentication",
+    keyRevoked: "Key revoked",
+    enableServer: "Enable MCP server",
+    pausedBody: "Connections, queued jobs and event delivery are paused. Running agents continue.",
+    tunnelAutoConnect: "Auto-connects on startup and retries after a disconnect.",
+    setUpTunnel: "Set up tunnel",
+    tunnelSettings: "Tunnel settings",
+    finish3OAuth: "Select OAuth and enter the Orca API key in a browser on this computer.",
+    accessLimit: "Access limit",
+    authMode: "ChatGPT authentication",
+    authOAuth: "OAuth (experimental)",
+    authOAuthHelp: "Authorize in a browser on this computer using the Orca API key.",
+    authNoneHelp: "The tunnel authenticates to Orca. Users share the saved permissions.",
+    oauthLocalOnly: "Browser authorization must happen on this computer.",
+    needServerKey: "Start the server and generate an API key first.",
+    setUpKey: "Set up key",
+    queueHelp: "Extra jobs wait in line. Each workspace runs one job at a time.",
+    openAiKeyElsewhere: "Enter OpenAI keys in ChatGPT Tunnel settings.",
+    activeJobs: { one: "{n} active job", other: "{n} active jobs" },
+    pendingApprovals: { one: "{n} pending approval", other: "{n} pending approvals" },
+    selfTestOk: {
+      one: "The local server is working. 1 tool is available with the current permissions.",
+      other: "The local server is working. {n} tools are available with the current permissions."
+    }
+  },
+  auth: {
+    title: "Authorize MCP Server for Orca",
+    heading: "Connect to MCP Server for Orca",
+    returnTo: "Return to {client}",
+    allowAccess: "Allow access for 30 days to {scopes} within Orca\u2019s configured hosts and projects.",
+    keyLabel: "Orca API key",
+    button: "Authorize connection"
+  }
+};
+var en_default2 = catalog;
+
+// src/i18n/locales/zh.ts
+var catalog2 = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "\u6B63\u5728\u52A0\u8F7D MCP Server for Orca\u2026",
+    loadFailed: "\u65E0\u6CD5\u8FDE\u63A5 MCP Server for Orca \u540E\u53F0\u8FDB\u7A0B",
+    online: "\u8FD0\u884C\u4E2D",
+    offline: "\u5DF2\u505C\u6B62",
+    unsaved: "\u6709\u672A\u4FDD\u5B58\u7684\u66F4\u6539",
+    keyActive: "\u5DF2\u542F\u7528",
+    keyMissing: "\u672A\u8BBE\u7F6E",
+    refresh: "\u5237\u65B0",
+    refreshing: "\u6B63\u5728\u5237\u65B0\u2026",
+    test: "\u672C\u673A\u670D\u52A1\u81EA\u68C0",
+    testing: "\u6B63\u5728\u68C0\u6D4B\u2026",
+    retry: "\u91CD\u542F\u670D\u52A1",
+    restarting: "\u6B63\u5728\u91CD\u542F\u2026",
+    copied: "\u5DF2\u590D\u5236",
+    copying: "\u590D\u5236\u4E2D\u2026",
+    tunnelTitle: "ChatGPT \u96A7\u9053",
+    tunnelDesc: "\u65E0\u9700\u516C\u7F51\u5730\u5740\u6216 VPN\u3002",
+    tunnelOff: "\u5DF2\u5173\u95ED",
+    tunnelDownloading: "\u6B63\u5728\u4E0B\u8F7D\u8FD0\u884C\u65F6",
+    tunnelStarting: "\u6B63\u5728\u542F\u52A8",
+    tunnelReady: "\u5DF2\u8FDE\u63A5",
+    tunnelError: "\u9700\u8981\u5904\u7406",
+    openTunnels: "\u83B7\u53D6 ID",
+    tunnelId: "\u96A7\u9053 ID",
+    tunnelIdError: "\u8BF7\u7C98\u8D34 OpenAI \u63D0\u4F9B\u7684\u5B8C\u6574\u96A7\u9053 ID\u3002",
+    step2Body: "\u9009\u62E9 Restricted\uFF0C\u6388\u4E88 Tunnels \u7684 Read \u548C Use \u6743\u9650\u3002\u5BC6\u94A5\u4FDD\u5B58\u5728 Orca \u5BC6\u94A5\u5E93\u4E2D\u3002",
+    openKeys: "\u83B7\u53D6\u5BC6\u94A5",
+    runtimeKey: "OpenAI API \u5BC6\u94A5",
+    runtimeKeyError: "\u8BF7\u7C98\u8D34\u4EE5 sk- \u5F00\u5934\u7684 OpenAI API \u5BC6\u94A5\u3002",
+    runtimeKeyAdmin: "\u4E0D\u63A5\u53D7\u7BA1\u7406\u5458\u5BC6\u94A5\uFF0C\u8BF7\u4F7F\u7528\u666E\u901A\u9879\u76EE\u5BC6\u94A5\u3002",
+    runtimeKeyReuse: "\u7559\u7A7A\u5219\u4F7F\u7528\u5F53\u524D\u5BC6\u94A5\u91CD\u8BD5\u3002",
+    step3Body: "\u81EA\u52A8\u4E0B\u8F7D\u5E76\u6821\u9A8C\u5B98\u65B9\u8FD0\u884C\u7A0B\u5E8F\u3002\u6240\u6709\u96A7\u9053\u7528\u6237\u5171\u4EAB\u5DF2\u4FDD\u5B58\u7684\u8BBF\u95EE\u6743\u9650\u3002",
+    connect: "\u8FDE\u63A5\u96A7\u9053",
+    connecting: "\u6B63\u5728\u8FDE\u63A5\u2026",
+    retryTunnel: "\u91CD\u8BD5",
+    downloadingBody: "\u6B63\u5728\u4E0B\u8F7D\u5E76\u6821\u9A8C\u5B98\u65B9 OpenAI \u96A7\u9053\u8FD0\u884C\u65F6\u2026",
+    startingBody: "\u6B63\u5728\u542F\u52A8\u96A7\u9053\u8FD0\u884C\u65F6\u2026",
+    finishTitle: "\u5728 ChatGPT \u4E2D\u5B8C\u6210\u8BBE\u7F6E",
+    finish1: "\u6253\u5F00\u201C\u63D2\u4EF6\u201D\uFF0C\u9009\u62E9\u201C\u6DFB\u52A0\u81EA\u5B9A\u4E49 MCP \u670D\u52A1\u5668\u201D\u3002",
+    finish2: "\u8FDE\u63A5\u65B9\u5F0F\u9009\u62E9\u201C\u96A7\u9053\u201D\uFF0C\u7C98\u8D34\u540C\u4E00\u4E2A\u96A7\u9053 ID\u3002",
+    finish3: "\u8BA4\u8BC1\u65B9\u5F0F\u9009\u62E9\u201C\u65E0\u9700\u8BA4\u8BC1\u201D\u3002",
+    finishNote: "\u6240\u6709\u80FD\u4F7F\u7528\u6B64\u96A7\u9053\u7684\u4EBA\u5171\u4EAB\u8BBF\u95EE\u6743\u9650\uFF0C\u6309\u5F53\u524D Orca \u7B56\u7565\uFF1A",
+    copyId: "\u590D\u5236 ID",
+    disconnect: "\u5FD8\u8BB0\u51ED\u636E",
+    disconnecting: "\u6B63\u5728\u65AD\u5F00\u2026",
+    stopTitle: "\u5FD8\u8BB0\u96A7\u9053\u51ED\u636E\uFF1F",
+    stopBody: "ChatGPT \u5C06\u65E0\u6CD5\u518D\u901A\u8FC7\u6B64\u96A7\u9053\u8BBF\u95EE\uFF0COrca \u4E5F\u4F1A\u5FD8\u8BB0\u8FD0\u884C\u65F6\u5BC6\u94A5\u3002\u91CD\u65B0\u8FDE\u63A5\u65F6\u9700\u8981\u518D\u6B21\u63D0\u4F9B\u5BC6\u94A5\u3002",
+    confirmStop: "\u786E\u8BA4\u5FD8\u8BB0",
+    connectTitle: "MCP \u670D\u52A1\u5730\u5740",
+    noEndpoints: "\u6309\u5DF2\u4FDD\u5B58\u7684\u8BBE\u7F6E\uFF0C\u6CA1\u6709\u53EF\u8BBF\u95EE\u7684\u5730\u5740\u3002",
+    copyUrl: "\u590D\u5236\u5730\u5740",
+    kind: { local: "\u672C\u673A", lan: "\u5C40\u57DF\u7F51", vpn: "VPN", internet: "\u4E92\u8054\u7F51" },
+    networkTitle: "\u7F51\u7EDC",
+    networkDesc: "\u59CB\u7EC8\u5141\u8BB8\u672C\u673A\u56DE\u73AF\u548C\u76F4\u8FDE\u5C40\u57DF\u7F51\u3002",
+    port: "\u7AEF\u53E3",
+    portError: "\u8BF7\u8F93\u5165 1024 \u5230 65535 \u4E4B\u95F4\u7684\u6574\u6570\u3002",
+    vpn: "\u5141\u8BB8 VPN",
+    internet: "\u5141\u8BB8\u4E92\u8054\u7F51",
+    internetHelp: "\u7528\u4E8E\u4F60\u81EA\u5DF1\u7684 HTTPS \u53CD\u5411\u4EE3\u7406\uFF0CChatGPT \u96A7\u9053\u4E0D\u9700\u8981\u3002\u4EC5\u6253\u5F00\u6B64\u5F00\u5173\u4E0D\u4F1A\u521B\u5EFA\u96A7\u9053\u6216 DNS \u8BB0\u5F55\u3002",
+    origin: "\u516C\u7F51 HTTPS \u5730\u5740",
+    originHelp: "\u4F8B\u5982 https://orca.example.org\uFF0C\u4E0D\u542B /mcp\u3002",
+    originError: "\u8BF7\u4F7F\u7528 https://\u4E3B\u673A \u6216 https://\u4E3B\u673A:\u7AEF\u53E3\uFF0C\u4E0D\u542B\u8DEF\u5F84\u3001\u67E5\u8BE2\u53C2\u6570\u6216\u51ED\u636E\u3002",
+    originRequired: "\u4E92\u8054\u7F51\u8BBF\u95EE\u9700\u8981\u516C\u7F51 HTTPS \u5730\u5740\u3002",
+    proxy: "\u53D7\u4FE1\u4EFB\u7684\u4EE3\u7406 IP",
+    proxyHelp: "\u53EF\u9009\u3002\u4EC5\u4FE1\u4EFB\u6765\u81EA\u6B64\u5730\u5740\u7684\u8F6C\u53D1\u5934\u3002\u4EE3\u7406\u5728\u672C\u673A\u65F6\u8BF7\u7559\u7A7A\u3002",
+    proxyError: "\u8BF7\u8F93\u5165\u4E00\u4E2A IPv4 \u6216 IPv6 \u5730\u5740\u3002",
+    accessTitle: "\u8BBF\u95EE\u6743\u9650",
+    policy: "\u8BBF\u95EE\u7B56\u7565",
+    policyRead: "\u53EA\u8BFB",
+    policyReadHelp: "\u67E5\u770B\u4E3B\u673A\u3001\u5DE5\u4F5C\u533A\u3001\u4F1A\u8BDD\u3001\u4EFB\u52A1\u548C\u4E8B\u4EF6\u3002",
+    policyDispatch: "\u8BFB\u53D6\u4E0E\u6D3E\u53D1",
+    policyDispatchHelp: "\u5141\u8BB8\u5BA2\u6237\u7AEF\u66F4\u6539\u5DE5\u4F5C\u533A\uFF0C\u8FD0\u884C\u53EF\u7F16\u8F91\u6587\u4EF6\u7684\u667A\u80FD\u4F53\u3002",
+    policyFull: "\u5168\u90E8\u64CD\u4F5C",
+    policyFullHelp: "\u8FD8\u53EF\u5199\u5165\u7EC8\u7AEF\u3001\u5904\u7406\u5BA1\u6279\u548C\u6267\u884C\u5220\u9664\u7B49\u7834\u574F\u6027\u64CD\u4F5C\u3002",
+    parallelism: "\u6BCF\u53F0\u4E3B\u673A\u7684\u5E76\u53D1\u4EFB\u52A1\u4E0A\u9650",
+    save: "\u4FDD\u5B58\u66F4\u6539",
+    saving: "\u6B63\u5728\u4FDD\u5B58\u2026",
+    discard: "\u653E\u5F03",
+    fixErrors: "\u8BF7\u5148\u4FEE\u6B63\u6807\u51FA\u7684\u5B57\u6BB5\u3002",
+    staleTitle: "\u8BBE\u7F6E\u5DF2\u5728\u522B\u5904\u66F4\u6539",
+    staleBody: "\u4F60\u5F00\u59CB\u7F16\u8F91\u540E\uFF0C\u5DF2\u4FDD\u5B58\u7684\u914D\u7F6E\u53D1\u751F\u4E86\u53D8\u5316\u3002\u53EF\u4EE5\u4FDD\u7559\u4F60\u7684\u7F16\u8F91\u5E76\u8986\u76D6\u4FDD\u5B58\uFF0C\u6216\u8F7D\u5165\u5DF2\u4FDD\u5B58\u7684\u503C\u3002",
+    keepMine: "\u4FDD\u7559\u6211\u7684\u7F16\u8F91",
+    loadSaved: "\u8F7D\u5165\u5DF2\u4FDD\u5B58\u7684\u503C",
+    cancel: "\u53D6\u6D88",
+    keyTitle: "Orca API \u5BC6\u94A5",
+    keyDesc: "\u76F4\u8FDE\u4E0A\u65B9 MCP \u5730\u5740\u65F6\uFF0C\u7528\u6B64\u5BC6\u94A5\u4F5C\u4E3A Bearer \u4EE4\u724C\u3002\u5BC6\u94A5\u4FDD\u5B58\u5728 Orca \u5BC6\u94A5\u5E93\u4E2D\u3002",
+    copyKey: "\u590D\u5236\u5BC6\u94A5",
+    rotate: "\u751F\u6210\u65B0\u5BC6\u94A5",
+    revoke: "\u540A\u9500",
+    replaceTitle: "\u4F7F\u7528\u81EA\u5DF1\u7684\u5BC6\u94A5",
+    replaceLabel: "\u65B0\u5BC6\u94A5",
+    replaceHelp: "\u4F7F\u7528\u81F3\u5C11 32 \u5B57\u8282\u7684\u968F\u673A\u503C\uFF0C\u7F16\u7801\u4E3A\u4E0D\u5E26\u586B\u5145\u7684 base64url\u3002",
+    replaceError: "\u8BF7\u8F93\u5165 43\u2013128 \u4F4D\u82F1\u6587\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u8FDE\u5B57\u7B26\u6216\u4E0B\u5212\u7EBF\u3002",
+    replace: "\u66FF\u6362\u5BC6\u94A5",
+    rotateTitle: "\u751F\u6210\u65B0\u7684 API \u5BC6\u94A5\uFF1F",
+    rotateBody: "\u5F53\u524D\u5BC6\u94A5\u4F1A\u7ACB\u5373\u5931\u6548\uFF0C\u57FA\u4E8E\u5B83\u7684\u6240\u6709 OAuth \u6388\u6743\u4E5F\u4F1A\u88AB\u540A\u9500\u3002\u5BA2\u6237\u7AEF\u9700\u8981\u66F4\u65B0\u3002",
+    confirmRotate: "\u751F\u6210\u65B0\u5BC6\u94A5",
+    revokeTitle: "\u540A\u9500 API \u5BC6\u94A5\uFF1F",
+    revokeBody: "\u5728\u4F60\u751F\u6210\u6216\u8BBE\u7F6E\u65B0\u5BC6\u94A5\u4E4B\u524D\uFF0C\u6240\u6709\u5BA2\u6237\u7AEF\u90FD\u5C06\u5931\u53BB\u8BBF\u95EE\u6743\u9650\uFF0C\u6240\u6709 OAuth \u6388\u6743\u4E5F\u4F1A\u88AB\u540A\u9500\u3002",
+    confirmRevoke: "\u540A\u9500\u5BC6\u94A5",
+    replaceConfirmTitle: "\u66FF\u6362 API \u5BC6\u94A5\uFF1F",
+    replaceConfirmBody: "\u5F53\u524D\u5BC6\u94A5\u53CA\u57FA\u4E8E\u5B83\u7684\u6240\u6709 OAuth \u6388\u6743\u4F1A\u7ACB\u5373\u5931\u6548\u3002",
+    confirmReplace: "\u66FF\u6362\u5BC6\u94A5",
+    working: "\u6B63\u5728\u5904\u7406\u2026",
+    diagnostics: "\u8BCA\u65AD\u4FE1\u606F",
+    noDiagnostics: "\u6682\u65E0\u4E8B\u4EF6\u6295\u9012\u8BB0\u5F55\u3002",
+    ok: "\u5B8C\u6210",
+    saved: "\u8BBE\u7F6E\u5DF2\u4FDD\u5B58",
+    keyUpdated: "API \u5BC6\u94A5\u5DF2\u66F4\u65B0",
+    err: {
+      timeout: "\u540E\u53F0\u8FDB\u7A0B\u672A\u53CA\u65F6\u54CD\u5E94\u3002\u4F60\u7684\u7F16\u8F91\u5DF2\u4FDD\u7559\uFF0C\u8BF7\u91CD\u8BD5\u3002",
+      unavailable: "MCP Server for Orca \u540E\u53F0\u8FDB\u7A0B\u672A\u8FD0\u884C\u3002\u8BF7\u786E\u8BA4\u63D2\u4EF6\u5DF2\u542F\u7528\u3002",
+      unknown_method: "\u5F53\u524D\u540E\u53F0\u8FDB\u7A0B\u7248\u672C\u4E0D\u652F\u6301\u6B64\u63A7\u5236\u9762\u677F\u3002",
+      capability_denied: "Orca \u62D2\u7EDD\u4E86\u8BE5\u8BF7\u6C42\u3002\u8BF7\u68C0\u67E5\u63D2\u4EF6\u6743\u9650\u3002",
+      bad_reply: "\u540E\u53F0\u8FDB\u7A0B\u8FD4\u56DE\u4E86\u65E0\u6CD5\u8BC6\u522B\u7684\u54CD\u5E94\u3002",
+      generic: "\u8BF7\u6C42\u5931\u8D25\u3002"
+    },
+    authNone: "\u65E0\u9700\u8BA4\u8BC1",
+    keyRevoked: "\u5BC6\u94A5\u5DF2\u540A\u9500",
+    enableServer: "\u542F\u7528 MCP \u670D\u52A1",
+    pausedBody: "\u5DF2\u6682\u505C\u8FDE\u63A5\u3001\u4EFB\u52A1\u6D3E\u53D1\u548C\u4E8B\u4EF6\u63A8\u9001\u3002\u6B63\u5728\u8FD0\u884C\u7684\u667A\u80FD\u4F53\u4E0D\u53D7\u5F71\u54CD\u3002",
+    tunnelAutoConnect: "\u63D2\u4EF6\u52A0\u8F7D\u65F6\u81EA\u52A8\u8FDE\u63A5\uFF0C\u65AD\u7EBF\u540E\u81EA\u52A8\u91CD\u8BD5\u3002",
+    setUpTunnel: "\u914D\u7F6E\u96A7\u9053",
+    tunnelSettings: "\u96A7\u9053\u8BBE\u7F6E",
+    finish3OAuth: "\u9009\u62E9 OAuth\uFF0C\u5728\u672C\u673A\u6D4F\u89C8\u5668\u8F93\u5165 Orca API \u5BC6\u94A5\u3002",
+    accessLimit: "\u6743\u9650\u4E0A\u9650",
+    authMode: "ChatGPT \u8BA4\u8BC1\u65B9\u5F0F",
+    authOAuth: "OAuth\uFF08\u5B9E\u9A8C\u6027\uFF09",
+    authOAuthHelp: "\u8BF7\u5728\u8FD0\u884C Orca \u7684\u7535\u8111\u4E0A\u6253\u5F00\u6388\u6743\u9875\uFF0C\u8F93\u5165 Orca API \u5BC6\u94A5\u3002",
+    authNoneHelp: "\u96A7\u9053\u81EA\u52A8\u8BA4\u8BC1\u3002\u6240\u6709\u4F7F\u7528\u8005\u5171\u4EAB\u5F53\u524D\u6743\u9650\u3002",
+    oauthLocalOnly: "\u9700\u8981\u5728\u672C\u673A\u6D4F\u89C8\u5668\u5B8C\u6210\u6388\u6743\u3002",
+    needServerKey: "\u8BF7\u5148\u542F\u52A8\u670D\u52A1\u5E76\u751F\u6210 API \u5BC6\u94A5\u3002",
+    setUpKey: "\u8BBE\u7F6E\u5BC6\u94A5",
+    queueHelp: "\u8D85\u51FA\u4E0A\u9650\u7684\u4EFB\u52A1\u4F1A\u6392\u961F\u3002\u540C\u4E00\u5DE5\u4F5C\u533A\u4E00\u6B21\u53EA\u8FD0\u884C\u4E00\u4E2A\u4EFB\u52A1\u3002",
+    openAiKeyElsewhere: "OpenAI \u5BC6\u94A5\u8BF7\u586B\u5728 ChatGPT \u96A7\u9053\u8BBE\u7F6E\u4E2D\u3002",
+    activeJobs: { other: "{n} \u4E2A\u8FD0\u884C\u4E2D\u7684\u4EFB\u52A1" },
+    pendingApprovals: { other: "{n} \u4E2A\u5F85\u5BA1\u6279" },
+    selfTestOk: { other: "\u672C\u673A\u670D\u52A1\u6B63\u5E38\uFF0C\u5F53\u524D\u6743\u9650\u4E0B\u53EF\u7528 {n} \u4E2A\u5DE5\u5177\u3002" }
+  },
+  auth: {
+    title: "\u6388\u6743 MCP Server for Orca",
+    heading: "\u8FDE\u63A5\u5230 MCP Server for Orca",
+    returnTo: "\u8FD4\u56DE {client}",
+    allowAccess: "\u5141\u8BB8\u5728 30 \u5929\u5185\u5BF9 Orca \u4E2D\u914D\u7F6E\u7684\u4E3B\u673A\u548C\u9879\u76EE\u4F7F\u7528\u4EE5\u4E0B\u6743\u9650\uFF1A{scopes}\u3002",
+    keyLabel: "Orca API \u5BC6\u94A5",
+    button: "\u6388\u6743\u8FDE\u63A5"
+  }
+};
+var zh_default = catalog2;
+
+// src/i18n/locales/zh-Hant.ts
+var catalog3 = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "\u6B63\u5728\u8F09\u5165 MCP Server for Orca\u2026",
+    loadFailed: "\u7121\u6CD5\u9023\u7DDA\u81F3 MCP Server for Orca \u80CC\u666F\u7A0B\u5E8F",
+    online: "\u57F7\u884C\u4E2D",
+    offline: "\u5DF2\u505C\u6B62",
+    unsaved: "\u672A\u5132\u5B58\u7684\u8B8A\u66F4",
+    keyActive: "\u5DF2\u555F\u7528",
+    keyMissing: "\u672A\u8A2D\u5B9A",
+    refresh: "\u91CD\u65B0\u6574\u7406",
+    refreshing: "\u91CD\u65B0\u6574\u7406\u4E2D\u2026",
+    test: "\u57F7\u884C\u672C\u6A5F\u81EA\u6211\u6E2C\u8A66",
+    testing: "\u6E2C\u8A66\u4E2D\u2026",
+    retry: "\u91CD\u65B0\u555F\u52D5\u4F3A\u670D\u5668",
+    restarting: "\u91CD\u65B0\u555F\u52D5\u4E2D\u2026",
+    copied: "\u5DF2\u8907\u88FD",
+    copying: "\u8907\u88FD\u4E2D\u2026",
+    // Tunnel
+    tunnelTitle: "ChatGPT \u96A7\u9053",
+    tunnelDesc: "\u4E0D\u9700\u8981\u516C\u958B URL \u6216 VPN\u3002",
+    tunnelOff: "\u95DC\u9589",
+    tunnelDownloading: "\u6B63\u5728\u4E0B\u8F09\u57F7\u884C\u968E\u6BB5",
+    tunnelStarting: "\u6B63\u5728\u555F\u52D5",
+    tunnelReady: "\u5DF2\u9023\u7DDA",
+    tunnelError: "\u9700\u8981\u8655\u7406",
+    openTunnels: "\u53D6\u5F97 ID",
+    tunnelId: "\u96A7\u9053 ID",
+    tunnelIdError: "\u8ACB\u8CBC\u4E0A OpenAI Tunnels \u63D0\u4F9B\u7684\u5B8C\u6574 ID\u3002",
+    step2Body: "\u9078\u64C7\u300CRestricted\u300D\uFF0C\u4E26\u6388\u4E88\u300CTunnels\u300D\u7684\u300CRead\u300D\u548C\u300CUse\u300D\u6B0A\u9650\u3002\u91D1\u9470\u6703\u5132\u5B58\u5728 Orca \u6A5F\u5BC6\u4E2D\uFF0C\u76F4\u5230\u5FD8\u8A18\u6191\u8B49\u70BA\u6B62\u3002",
+    openKeys: "\u53D6\u5F97\u91D1\u9470",
+    runtimeKey: "OpenAI API \u91D1\u9470",
+    runtimeKeyError: "\u8ACB\u8CBC\u4E0A\u4EE5 sk- \u958B\u982D\u7684 OpenAI API \u91D1\u9470\u3002",
+    runtimeKeyAdmin: "\u4E0D\u63A5\u53D7\u7BA1\u7406\u54E1\u91D1\u9470\uFF0C\u8ACB\u4F7F\u7528\u6A19\u6E96\u5C08\u6848\u91D1\u9470\u3002",
+    runtimeKeyReuse: "\u7559\u7A7A\u5373\u53EF\u4F7F\u7528\u73FE\u6709\u91D1\u9470\u91CD\u8A66\u3002",
+    step3Body: "Orca \u6703\u4E0B\u8F09\u4E26\u9A57\u8B49 OpenAI \u57F7\u884C\u968E\u6BB5\u3002\u6240\u6709\u96A7\u9053\u4F7F\u7528\u8005\u5171\u7528\u6B64\u5B58\u53D6\u6B0A\u9650\u7B49\u7D1A\u3002",
+    connect: "\u9023\u7DDA\u81F3\u96A7\u9053",
+    connecting: "\u9023\u7DDA\u4E2D\u2026",
+    retryTunnel: "\u91CD\u8A66",
+    downloadingBody: "\u6B63\u5728\u4E0B\u8F09\u4E26\u9A57\u8B49\u5B98\u65B9 OpenAI \u96A7\u9053\u57F7\u884C\u968E\u6BB5\u2026",
+    startingBody: "\u6B63\u5728\u555F\u52D5\u96A7\u9053\u57F7\u884C\u968E\u6BB5\u2026",
+    finishTitle: "\u5728 ChatGPT \u4E2D\u5B8C\u6210\u8A2D\u5B9A",
+    finish1: "\u958B\u555F\u300CPlugins\u300D\uFF0C\u9078\u64C7\u300CAdd custom MCP server\u300D\u3002",
+    finish2: "\u9023\u7DDA\u65B9\u5F0F\u9078\u64C7\u300CTunnel\u300D\uFF0C\u4E26\u8CBC\u4E0A\u76F8\u540C\u7684\u96A7\u9053 ID\u3002",
+    finish3: "\u9078\u64C7\u300CNo authentication\u300D\u3002\u96A7\u9053\u6703\u81EA\u52D5\u5411 Orca \u9032\u884C\u9A57\u8B49\u3002",
+    finishNote: "\u6240\u6709\u80FD\u4F7F\u7528\u6B64\u96A7\u9053\u7684\u4EBA\u90FD\u6703\u4F9D\u76EE\u524D\u7684 Orca \u539F\u5247\u5171\u7528\u5B58\u53D6\u6B0A\u9650\uFF1A",
+    copyId: "\u8907\u88FD ID",
+    disconnect: "\u5FD8\u8A18\u6191\u8B49",
+    disconnecting: "\u4E2D\u65B7\u9023\u7DDA\u4E2D\u2026",
+    stopTitle: "\u5FD8\u8A18\u96A7\u9053\u6191\u8B49\uFF1F",
+    stopBody: "ChatGPT \u5C07\u7121\u6CD5\u518D\u900F\u904E\u6B64\u96A7\u9053\u5B58\u53D6\uFF0COrca \u4E5F\u6703\u5FD8\u8A18\u57F7\u884C\u968E\u6BB5\u91D1\u9470\u3002\u91CD\u65B0\u9023\u7DDA\u6642\u9700\u8981\u518D\u6B21\u63D0\u4F9B\u91D1\u9470\u3002",
+    confirmStop: "\u5FD8\u8A18",
+    // Other clients
+    connectTitle: "MCP \u7AEF\u9EDE",
+    noEndpoints: "\u4F9D\u64DA\u5DF2\u5132\u5B58\u7684\u8A2D\u5B9A\uFF0C\u6C92\u6709\u53EF\u9023\u7DDA\u7684\u7AEF\u9EDE\u3002",
+    copyUrl: "\u8907\u88FD URL",
+    kind: { local: "\u9019\u90E8\u96FB\u8166", lan: "\u5340\u57DF\u7DB2\u8DEF", vpn: "VPN", internet: "\u7DB2\u969B\u7DB2\u8DEF" },
+    networkTitle: "\u7DB2\u8DEF",
+    networkDesc: "\u672C\u6A5F\u548C\u5340\u57DF\u7DB2\u8DEF\u5B58\u53D6\u4E00\u5F8B\u958B\u555F\u3002",
+    port: "\u9023\u63A5\u57E0",
+    portError: "\u8ACB\u8F38\u5165 1024 \u5230 65535 \u4E4B\u9593\u7684\u6574\u6578\u3002",
+    vpn: "\u5141\u8A31 VPN",
+    internet: "\u5141\u8A31\u7DB2\u969B\u7DB2\u8DEF",
+    internetHelp: "\u4F9B\u60A8\u81EA\u5EFA\u7684 HTTPS \u53CD\u5411\u4EE3\u7406\u4F7F\u7528\uFF0CChatGPT \u96A7\u9053\u4E0D\u9700\u8981\u6B64\u9078\u9805\u3002\u50C5\u958B\u555F\u6B64\u958B\u95DC\u4E0D\u6703\u5EFA\u7ACB\u96A7\u9053\u6216 DNS \u8A18\u9304\u3002",
+    origin: "\u516C\u958B HTTPS \u4F86\u6E90",
+    originHelp: "\u4F8B\u5982 https://orca.example.org\uFF0C\u4E0D\u542B /mcp\u3002",
+    originError: "\u8ACB\u4F7F\u7528 https://host \u6216 https://host:port\uFF0C\u4E0D\u53EF\u5305\u542B\u8DEF\u5F91\u3001\u67E5\u8A62\u53C3\u6578\u6216\u6191\u8B49\u3002",
+    originRequired: "\u7DB2\u969B\u7DB2\u8DEF\u5B58\u53D6\u9700\u8981\u516C\u958B HTTPS \u4F86\u6E90\u3002",
+    proxy: "\u53D7\u4FE1\u4EFB\u7684\u4EE3\u7406 IP",
+    proxyHelp: "\u9078\u586B\u3002\u50C5\u63A5\u53D7\u4F86\u81EA\u6B64\u4F4D\u5740\u7684\u8F49\u9001\u6A19\u982D\u3002\u5982\u679C\u4EE3\u7406\u4F4D\u65BC\u9019\u90E8\u96FB\u8166\u4E0A\uFF0C\u8ACB\u7559\u7A7A\u3002",
+    proxyError: "\u8ACB\u8F38\u5165\u55AE\u4E00 IPv4 \u6216 IPv6 \u4F4D\u5740\u3002",
+    accessTitle: "\u6B0A\u9650",
+    policy: "\u5B58\u53D6\u539F\u5247",
+    policyRead: "\u552F\u8B80",
+    policyReadHelp: "\u5217\u51FA\u4E3B\u6A5F\u3001\u5DE5\u4F5C\u5340\u3001\u5DE5\u4F5C\u968E\u6BB5\u3001\u4EFB\u52D9\u548C\u4E8B\u4EF6\u3002",
+    policyDispatch: "\u8B80\u53D6\u8207\u6D3E\u767C",
+    policyDispatchHelp: "\u7528\u6236\u7AEF\u53EF\u8B8A\u66F4\u5DE5\u4F5C\u5340\u4E26\u57F7\u884C\u53EF\u7DE8\u8F2F\u6A94\u6848\u7684\u4EE3\u7406\u7A0B\u5F0F\u3002",
+    policyFull: "\u6240\u6709\u64CD\u4F5C",
+    policyFullHelp: "\u4EA6\u5305\u542B\u7D42\u7AEF\u6A5F\u8F38\u5165\u3001\u6838\u51C6\u6C7A\u5B9A\u53CA\u7834\u58DE\u6027\u64CD\u4F5C\u3002",
+    parallelism: "\u6BCF\u90E8\u4E3B\u6A5F\u7684\u4E26\u884C\u4EFB\u52D9\u6578",
+    save: "\u5132\u5B58\u8B8A\u66F4",
+    saving: "\u5132\u5B58\u4E2D\u2026",
+    discard: "\u6368\u68C4",
+    fixErrors: "\u8ACB\u5148\u4FEE\u6B63\u6A19\u793A\u7684\u6B04\u4F4D\u518D\u5132\u5B58\u3002",
+    staleTitle: "\u8A2D\u5B9A\u5DF2\u5728\u5225\u8655\u8B8A\u66F4",
+    staleBody: "\u5728\u60A8\u958B\u59CB\u7DE8\u8F2F\u5F8C\uFF0C\u5DF2\u5132\u5B58\u7684\u8A2D\u5B9A\u5DF2\u8B8A\u66F4\u3002\u60A8\u53EF\u4EE5\u4FDD\u7559\u76EE\u524D\u7684\u7DE8\u8F2F\u4E26\u8986\u5BEB\u5132\u5B58\uFF0C\u6216\u8F09\u5165\u5DF2\u5132\u5B58\u7684\u503C\u3002",
+    keepMine: "\u4FDD\u7559\u6211\u7684\u7DE8\u8F2F",
+    loadSaved: "\u8F09\u5165\u5DF2\u5132\u5B58\u7684\u503C",
+    cancel: "\u53D6\u6D88",
+    keyTitle: "Orca API \u91D1\u9470",
+    keyDesc: "\u5C07\u6B64\u91D1\u9470\u4F5C\u70BA\u4E0A\u65B9 MCP \u7AEF\u9EDE\u7684 Bearer \u6B0A\u6756\u4F7F\u7528\u3002Orca \u6703\u5C07\u5176\u5132\u5B58\u5728\u6A5F\u5BC6\u4E2D\u3002",
+    copyKey: "\u8907\u88FD API \u91D1\u9470",
+    rotate: "\u7522\u751F\u65B0\u91D1\u9470",
+    revoke: "\u64A4\u92B7",
+    replaceTitle: "\u4F7F\u7528\u81EA\u5DF1\u7684\u91D1\u9470",
+    replaceLabel: "\u66FF\u63DB\u7528\u91D1\u9470",
+    replaceHelp: "\u8ACB\u4F7F\u7528\u81F3\u5C11 32 \u4F4D\u5143\u7D44\u7684\u96A8\u6A5F\u8CC7\u6599\uFF0C\u4E26\u4EE5\u7121\u586B\u5145\u7684 base64url \u7DE8\u78BC\u3002",
+    replaceError: "\u8ACB\u4F7F\u7528 43\u2013128 \u500B\u82F1\u6587\u5B57\u6BCD\u3001\u6578\u5B57\u3001\u9023\u5B57\u865F\u6216\u5E95\u7DDA\u3002",
+    replace: "\u66FF\u63DB\u91D1\u9470",
+    rotateTitle: "\u7522\u751F\u65B0\u7684 API \u91D1\u9470\uFF1F",
+    rotateBody: "\u76EE\u524D\u7684\u91D1\u9470\u6703\u7ACB\u5373\u5931\u6548\uFF0C\u4F7F\u7528\u8A72\u91D1\u9470\u5EFA\u7ACB\u7684\u6240\u6709 OAuth \u6388\u6B0A\u4E5F\u6703\u4E00\u4F75\u64A4\u92B7\u3002\u7528\u6236\u7AEF\u5FC5\u9808\u66F4\u65B0\u91D1\u9470\u3002",
+    confirmRotate: "\u7522\u751F\u65B0\u91D1\u9470",
+    revokeTitle: "\u64A4\u92B7 API \u91D1\u9470\uFF1F",
+    revokeBody: "\u5728\u60A8\u7522\u751F\u6216\u8A2D\u5B9A\u65B0\u91D1\u9470\u524D\uFF0C\u6240\u6709\u7528\u6236\u7AEF\u90FD\u5C07\u5931\u53BB\u5B58\u53D6\u6B0A\u9650\uFF0C\u6240\u6709 OAuth \u6388\u6B0A\u4E5F\u6703\u88AB\u64A4\u92B7\u3002",
+    confirmRevoke: "\u64A4\u92B7\u91D1\u9470",
+    replaceConfirmTitle: "\u66FF\u63DB API \u91D1\u9470\uFF1F",
+    replaceConfirmBody: "\u76EE\u524D\u7684\u91D1\u9470\u53CA\u4F7F\u7528\u8A72\u91D1\u9470\u5EFA\u7ACB\u7684\u6240\u6709 OAuth \u6388\u6B0A\u6703\u7ACB\u5373\u5931\u6548\u3002",
+    confirmReplace: "\u66FF\u63DB\u91D1\u9470",
+    working: "\u8655\u7406\u4E2D\u2026",
+    diagnostics: "\u8A3A\u65B7",
+    noDiagnostics: "\u5C1A\u7121\u4E8B\u4EF6\u50B3\u905E\u8A18\u9304\u3002",
+    ok: "\u5B8C\u6210",
+    saved: "\u8A2D\u5B9A\u5DF2\u5132\u5B58",
+    keyUpdated: "API \u91D1\u9470\u5DF2\u66F4\u65B0",
+    err: {
+      timeout: "\u80CC\u666F\u7A0B\u5E8F\u672A\u53CA\u6642\u56DE\u61C9\u3002\u60A8\u7684\u7DE8\u8F2F\u5DF2\u4FDD\u7559\uFF0C\u8ACB\u518D\u8A66\u4E00\u6B21\u3002",
+      unavailable: "MCP Server for Orca \u80CC\u666F\u7A0B\u5E8F\u672A\u57F7\u884C\u3002\u8ACB\u78BA\u8A8D\u5916\u639B\u5DF2\u555F\u7528\u3002",
+      unknown_method: "\u6B64\u7248\u672C\u7684\u80CC\u666F\u7A0B\u5E8F\u4E0D\u652F\u63F4\u63A7\u5236\u9762\u677F\u3002",
+      capability_denied: "Orca \u62D2\u7D55\u4E86\u6B64\u8981\u6C42\u3002\u8ACB\u6AA2\u67E5\u5916\u639B\u6B0A\u9650\u3002",
+      bad_reply: "\u80CC\u666F\u7A0B\u5E8F\u50B3\u56DE\u4E86\u975E\u9810\u671F\u7684\u56DE\u61C9\u3002",
+      generic: "\u8981\u6C42\u5931\u6557\u3002"
+    },
+    authNone: "\u7121\u9700\u9A57\u8B49",
+    keyRevoked: "\u91D1\u9470\u5DF2\u64A4\u92B7",
+    enableServer: "\u555F\u7528 MCP \u4F3A\u670D\u5668",
+    pausedBody: "\u9023\u7DDA\u3001\u6392\u968A\u4EFB\u52D9\u548C\u4E8B\u4EF6\u50B3\u905E\u5DF2\u66AB\u505C\u3002\u57F7\u884C\u4E2D\u7684\u4EE3\u7406\u7A0B\u5F0F\u6703\u7E7C\u7E8C\u904B\u4F5C\u3002",
+    tunnelAutoConnect: "\u555F\u52D5\u6642\u81EA\u52D5\u9023\u7DDA\uFF0C\u65B7\u7DDA\u5F8C\u6703\u81EA\u52D5\u91CD\u8A66\u3002",
+    setUpTunnel: "\u8A2D\u5B9A\u96A7\u9053",
+    tunnelSettings: "\u96A7\u9053\u8A2D\u5B9A",
+    finish3OAuth: "\u9078\u64C7\u300COAuth\u300D\uFF0C\u4E26\u5728\u9019\u90E8\u96FB\u8166\u7684\u700F\u89BD\u5668\u4E2D\u8F38\u5165 Orca API \u91D1\u9470\u3002",
+    accessLimit: "\u5B58\u53D6\u6B0A\u9650\u4E0A\u9650",
+    authMode: "ChatGPT \u9A57\u8B49\u65B9\u5F0F",
+    authOAuth: "OAuth\uFF08\u5BE6\u9A57\u6027\uFF09",
+    authOAuthHelp: "\u4F7F\u7528 Orca API \u91D1\u9470\u5728\u9019\u90E8\u96FB\u8166\u7684\u700F\u89BD\u5668\u4E2D\u9032\u884C\u6388\u6B0A\u3002",
+    authNoneHelp: "\u96A7\u9053\u6703\u5411 Orca \u9032\u884C\u9A57\u8B49\u3002\u4F7F\u7528\u8005\u5171\u7528\u5DF2\u5132\u5B58\u7684\u6B0A\u9650\u3002",
+    oauthLocalOnly: "\u700F\u89BD\u5668\u6388\u6B0A\u5FC5\u9808\u5728\u9019\u90E8\u96FB\u8166\u4E0A\u9032\u884C\u3002",
+    needServerKey: "\u8ACB\u5148\u555F\u52D5\u4F3A\u670D\u5668\u4E26\u7522\u751F API \u91D1\u9470\u3002",
+    setUpKey: "\u8A2D\u5B9A\u91D1\u9470",
+    queueHelp: "\u8D85\u51FA\u4E0A\u9650\u7684\u4EFB\u52D9\u6703\u6392\u968A\u7B49\u5019\u3002\u6BCF\u500B\u5DE5\u4F5C\u5340\u4E00\u6B21\u53EA\u57F7\u884C\u4E00\u9805\u4EFB\u52D9\u3002",
+    openAiKeyElsewhere: "\u8ACB\u5728 ChatGPT \u96A7\u9053\u8A2D\u5B9A\u4E2D\u8F38\u5165 OpenAI \u91D1\u9470\u3002",
+    activeJobs: { other: "{n} \u9805\u9032\u884C\u4E2D\u7684\u4EFB\u52D9" },
+    pendingApprovals: { other: "{n} \u9805\u5F85\u6838\u51C6" },
+    selfTestOk: { other: "\u672C\u6A5F\u4F3A\u670D\u5668\u904B\u4F5C\u6B63\u5E38\u3002\u4F9D\u76EE\u524D\u6B0A\u9650\u53EF\u4F7F\u7528 {n} \u500B\u5DE5\u5177\u3002" }
+  },
+  auth: {
+    title: "\u6388\u6B0A MCP Server for Orca",
+    heading: "\u9023\u7DDA\u81F3 MCP Server for Orca",
+    returnTo: "\u8FD4\u56DE {client}",
+    allowAccess: "\u5141\u8A31\u5728 30 \u5929\u5167\u65BC Orca \u5DF2\u8A2D\u5B9A\u7684\u4E3B\u6A5F\u8207\u5C08\u6848\u4E2D\u5B58\u53D6 {scopes}\u3002",
+    keyLabel: "Orca API \u91D1\u9470",
+    button: "\u6388\u6B0A\u9023\u7DDA"
+  }
+};
+var zh_Hant_default = catalog3;
+
+// src/i18n/locales/ja.ts
+var catalog4 = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "MCP Server for Orca \u3092\u8AAD\u307F\u8FBC\u307F\u4E2D\u2026",
+    loadFailed: "MCP Server for Orca \u30EF\u30FC\u30AB\u30FC\u306B\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F",
+    online: "\u5B9F\u884C\u4E2D",
+    offline: "\u505C\u6B62",
+    unsaved: "\u672A\u4FDD\u5B58\u306E\u5909\u66F4",
+    keyActive: "\u6709\u52B9",
+    keyMissing: "\u672A\u8A2D\u5B9A",
+    refresh: "\u66F4\u65B0",
+    refreshing: "\u66F4\u65B0\u4E2D\u2026",
+    test: "\u30ED\u30FC\u30AB\u30EB\u30BB\u30EB\u30D5\u30C6\u30B9\u30C8\u3092\u5B9F\u884C",
+    testing: "\u30C6\u30B9\u30C8\u4E2D\u2026",
+    retry: "\u30B5\u30FC\u30D0\u30FC\u3092\u518D\u8D77\u52D5",
+    restarting: "\u518D\u8D77\u52D5\u4E2D\u2026",
+    copied: "\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F",
+    copying: "\u30B3\u30D4\u30FC\u4E2D\u2026",
+    // Tunnel
+    tunnelTitle: "ChatGPT \u30C8\u30F3\u30CD\u30EB",
+    tunnelDesc: "\u516C\u958B URL \u3084 VPN \u306F\u4E0D\u8981\u3067\u3059\u3002",
+    tunnelOff: "\u30AA\u30D5",
+    tunnelDownloading: "\u30E9\u30F3\u30BF\u30A4\u30E0\u3092\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9\u4E2D",
+    tunnelStarting: "\u8D77\u52D5\u4E2D",
+    tunnelReady: "\u63A5\u7D9A\u6E08\u307F",
+    tunnelError: "\u5BFE\u5FDC\u304C\u5FC5\u8981",
+    openTunnels: "ID \u3092\u53D6\u5F97",
+    tunnelId: "\u30C8\u30F3\u30CD\u30EB ID",
+    tunnelIdError: "OpenAI Tunnels \u306E\u5B8C\u5168\u306A ID \u3092\u8CBC\u308A\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044\u3002",
+    step2Body: "\u300CRestricted\u300D\u3092\u9078\u3073\u3001\u300CTunnels\u300D\u306E\u300CRead\u300D\u3068\u300CUse\u300D\u3092\u8A31\u53EF\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u524A\u9664\u3059\u308B\u307E\u3067 Orca \u30B7\u30FC\u30AF\u30EC\u30C3\u30C8\u306B\u4FDD\u5B58\u3055\u308C\u307E\u3059\u3002",
+    openKeys: "\u30AD\u30FC\u3092\u53D6\u5F97",
+    runtimeKey: "OpenAI API\u30AD\u30FC",
+    runtimeKeyError: "sk- \u3067\u59CB\u307E\u308B OpenAI API\u30AD\u30FC\u3092\u8CBC\u308A\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044\u3002",
+    runtimeKeyAdmin: "\u7BA1\u7406\u8005\u30AD\u30FC\u306F\u4F7F\u7528\u3067\u304D\u307E\u305B\u3093\u3002\u901A\u5E38\u306E\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u30AD\u30FC\u3092\u4F7F\u7528\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    runtimeKeyReuse: "\u73FE\u5728\u306E\u30AD\u30FC\u3067\u518D\u8A66\u884C\u3059\u308B\u5834\u5408\u306F\u7A7A\u6B04\u306E\u307E\u307E\u306B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    step3Body: "Orca \u304C OpenAI \u30E9\u30F3\u30BF\u30A4\u30E0\u3092\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9\u3057\u3066\u691C\u8A3C\u3057\u307E\u3059\u3002\u3059\u3079\u3066\u306E\u30C8\u30F3\u30CD\u30EB\u30E6\u30FC\u30B6\u30FC\u304C\u3053\u306E\u30A2\u30AF\u30BB\u30B9\u30EC\u30D9\u30EB\u3092\u5171\u6709\u3057\u307E\u3059\u3002",
+    connect: "\u30C8\u30F3\u30CD\u30EB\u3092\u63A5\u7D9A",
+    connecting: "\u63A5\u7D9A\u4E2D\u2026",
+    retryTunnel: "\u518D\u8A66\u884C",
+    downloadingBody: "\u516C\u5F0F OpenAI \u30C8\u30F3\u30CD\u30EB\u30E9\u30F3\u30BF\u30A4\u30E0\u3092\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9\u3057\u3066\u691C\u8A3C\u3057\u3066\u3044\u307E\u3059\u2026",
+    startingBody: "\u30C8\u30F3\u30CD\u30EB\u30E9\u30F3\u30BF\u30A4\u30E0\u3092\u8D77\u52D5\u3057\u3066\u3044\u307E\u3059\u2026",
+    finishTitle: "ChatGPT \u3067\u8A2D\u5B9A\u3092\u5B8C\u4E86",
+    finish1: "\u300CPlugins\u300D\u3092\u958B\u304D\u3001\u300CAdd custom MCP server\u300D\u3092\u9078\u629E\u3057\u307E\u3059\u3002",
+    finish2: "\u63A5\u7D9A\u65B9\u6CD5\u306B\u300CTunnel\u300D\u3092\u9078\u3073\u3001\u540C\u3058\u30C8\u30F3\u30CD\u30EB ID \u3092\u8CBC\u308A\u4ED8\u3051\u307E\u3059\u3002",
+    finish3: "\u300CNo authentication\u300D\u3092\u9078\u629E\u3057\u307E\u3059\u3002\u30C8\u30F3\u30CD\u30EB\u304C Orca \u3078\u306E\u8A8D\u8A3C\u3092\u884C\u3044\u307E\u3059\u3002",
+    finishNote: "\u3053\u306E\u30C8\u30F3\u30CD\u30EB\u3092\u4F7F\u7528\u3067\u304D\u308B\u5168\u54E1\u304C\u3001\u73FE\u5728\u306E Orca \u30DD\u30EA\u30B7\u30FC\u3067\u30A2\u30AF\u30BB\u30B9\u3092\u5171\u6709\u3057\u307E\u3059:",
+    copyId: "ID \u3092\u30B3\u30D4\u30FC",
+    disconnect: "\u8A8D\u8A3C\u60C5\u5831\u3092\u524A\u9664",
+    disconnecting: "\u5207\u65AD\u4E2D\u2026",
+    stopTitle: "\u30C8\u30F3\u30CD\u30EB\u306E\u8A8D\u8A3C\u60C5\u5831\u3092\u524A\u9664\u3057\u307E\u3059\u304B\uFF1F",
+    stopBody: "\u3053\u306E\u30C8\u30F3\u30CD\u30EB\u7D4C\u7531\u3067\u306E ChatGPT \u306E\u30A2\u30AF\u30BB\u30B9\u304C\u5931\u308F\u308C\u3001Orca \u304B\u3089\u30E9\u30F3\u30BF\u30A4\u30E0\u30AD\u30FC\u304C\u524A\u9664\u3055\u308C\u307E\u3059\u3002\u518D\u63A5\u7D9A\u3059\u308B\u306B\u306F\u30AD\u30FC\u304C\u5FC5\u8981\u3067\u3059\u3002",
+    confirmStop: "\u524A\u9664",
+    // Other clients
+    connectTitle: "MCP \u30A8\u30F3\u30C9\u30DD\u30A4\u30F3\u30C8",
+    noEndpoints: "\u4FDD\u5B58\u6E08\u307F\u306E\u8A2D\u5B9A\u3067\u5230\u9054\u53EF\u80FD\u306A\u30A8\u30F3\u30C9\u30DD\u30A4\u30F3\u30C8\u304C\u3042\u308A\u307E\u305B\u3093\u3002",
+    copyUrl: "URL \u3092\u30B3\u30D4\u30FC",
+    kind: { local: "\u3053\u306E\u30B3\u30F3\u30D4\u30E5\u30FC\u30BF", lan: "\u30ED\u30FC\u30AB\u30EB\u30CD\u30C3\u30C8\u30EF\u30FC\u30AF", vpn: "VPN", internet: "\u30A4\u30F3\u30BF\u30FC\u30CD\u30C3\u30C8" },
+    networkTitle: "\u30CD\u30C3\u30C8\u30EF\u30FC\u30AF",
+    networkDesc: "\u30ED\u30FC\u30AB\u30EB\u304A\u3088\u3073 LAN \u304B\u3089\u306E\u30A2\u30AF\u30BB\u30B9\u306F\u5E38\u306B\u6709\u52B9\u3067\u3059\u3002",
+    port: "\u30DD\u30FC\u30C8",
+    portError: "1024 \u304B\u3089 65535 \u307E\u3067\u306E\u6574\u6570\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    vpn: "VPN \u3092\u8A31\u53EF",
+    internet: "\u30A4\u30F3\u30BF\u30FC\u30CD\u30C3\u30C8\u3092\u8A31\u53EF",
+    internetHelp: "\u3054\u81EA\u8EAB\u306E HTTPS \u30EA\u30D0\u30FC\u30B9\u30D7\u30ED\u30AD\u30B7\u7528\u3067\u3059\u3002ChatGPT \u30C8\u30F3\u30CD\u30EB\u306B\u306F\u4E0D\u8981\u3067\u3059\u3002\u3053\u306E\u30B9\u30A4\u30C3\u30C1\u3060\u3051\u3067\u306F\u30C8\u30F3\u30CD\u30EB\u3084 DNS \u30EC\u30B3\u30FC\u30C9\u306F\u4F5C\u6210\u3055\u308C\u307E\u305B\u3093\u3002",
+    origin: "\u516C\u958B HTTPS \u30AA\u30EA\u30B8\u30F3",
+    originHelp: "\u4F8B: https://orca.example.org\uFF08/mcp \u306F\u4E0D\u8981\uFF09\u3002",
+    originError: "\u30D1\u30B9\u3001\u30AF\u30A8\u30EA\u3001\u8A8D\u8A3C\u60C5\u5831\u3092\u542B\u3081\u305A\u3001https://host \u307E\u305F\u306F https://host:port \u5F62\u5F0F\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    originRequired: "\u30A4\u30F3\u30BF\u30FC\u30CD\u30C3\u30C8\u30A2\u30AF\u30BB\u30B9\u306B\u306F\u516C\u958B HTTPS \u30AA\u30EA\u30B8\u30F3\u304C\u5FC5\u8981\u3067\u3059\u3002",
+    proxy: "\u4FE1\u983C\u6E08\u307F\u30D7\u30ED\u30AD\u30B7 IP",
+    proxyHelp: "\u4EFB\u610F\u3002\u3053\u306E\u30A2\u30C9\u30EC\u30B9\u304B\u3089\u306E\u8EE2\u9001\u30D8\u30C3\u30C0\u30FC\u306E\u307F\u4FE1\u983C\u3057\u307E\u3059\u3002\u30D7\u30ED\u30AD\u30B7\u304C\u3053\u306E\u30B3\u30F3\u30D4\u30E5\u30FC\u30BF\u4E0A\u306B\u3042\u308B\u5834\u5408\u306F\u7A7A\u6B04\u306B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    proxyError: "\u5358\u4E00\u306E IPv4 \u307E\u305F\u306F IPv6 \u30A2\u30C9\u30EC\u30B9\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    accessTitle: "\u6A29\u9650",
+    policy: "\u30A2\u30AF\u30BB\u30B9\u30DD\u30EA\u30B7\u30FC",
+    policyRead: "\u8AAD\u307F\u53D6\u308A\u5C02\u7528",
+    policyReadHelp: "\u30DB\u30B9\u30C8\u3001\u30EF\u30FC\u30AF\u30B9\u30DA\u30FC\u30B9\u3001\u30BB\u30C3\u30B7\u30E7\u30F3\u3001\u30B8\u30E7\u30D6\u3001\u30A4\u30D9\u30F3\u30C8\u3092\u4E00\u89A7\u8868\u793A\u3057\u307E\u3059\u3002",
+    policyDispatch: "\u8AAD\u307F\u53D6\u308A\u3068\u5B9F\u884C",
+    policyDispatchHelp: "\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8\u304C\u30EF\u30FC\u30AF\u30B9\u30DA\u30FC\u30B9\u3092\u5909\u66F4\u3057\u3001\u30D5\u30A1\u30A4\u30EB\u3092\u7DE8\u96C6\u3059\u308B Agent \u3092\u5B9F\u884C\u3067\u304D\u307E\u3059\u3002",
+    policyFull: "\u3059\u3079\u3066\u306E\u64CD\u4F5C",
+    policyFullHelp: "\u30BF\u30FC\u30DF\u30CA\u30EB\u5165\u529B\u3001\u627F\u8A8D\u5224\u65AD\u3001\u7834\u58CA\u7684\u306A\u64CD\u4F5C\u3082\u8A31\u53EF\u3055\u308C\u307E\u3059\u3002",
+    parallelism: "\u30DB\u30B9\u30C8\u3042\u305F\u308A\u306E\u540C\u6642\u30B8\u30E7\u30D6\u6570",
+    save: "\u5909\u66F4\u3092\u4FDD\u5B58",
+    saving: "\u4FDD\u5B58\u4E2D\u2026",
+    discard: "\u7834\u68C4",
+    fixErrors: "\u4FDD\u5B58\u3059\u308B\u306B\u306F\u5F37\u8ABF\u8868\u793A\u3055\u308C\u305F\u9805\u76EE\u3092\u4FEE\u6B63\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    staleTitle: "\u8A2D\u5B9A\u304C\u5225\u306E\u5834\u6240\u3067\u5909\u66F4\u3055\u308C\u307E\u3057\u305F",
+    staleBody: "\u7DE8\u96C6\u3092\u958B\u59CB\u3057\u305F\u5F8C\u306B\u3001\u4FDD\u5B58\u6E08\u307F\u306E\u8A2D\u5B9A\u304C\u5909\u66F4\u3055\u308C\u307E\u3057\u305F\u3002\u7DE8\u96C6\u5185\u5BB9\u3092\u7DAD\u6301\u3057\u3066\u4E0A\u66F8\u304D\u4FDD\u5B58\u3059\u308B\u304B\u3001\u4FDD\u5B58\u6E08\u307F\u306E\u5024\u3092\u8AAD\u307F\u8FBC\u3093\u3067\u304F\u3060\u3055\u3044\u3002",
+    keepMine: "\u81EA\u5206\u306E\u7DE8\u96C6\u3092\u7DAD\u6301",
+    loadSaved: "\u4FDD\u5B58\u6E08\u307F\u306E\u5024\u3092\u8AAD\u307F\u8FBC\u3080",
+    cancel: "\u30AD\u30E3\u30F3\u30BB\u30EB",
+    keyTitle: "Orca API\u30AD\u30FC",
+    keyDesc: "\u4E0A\u306E MCP \u30A8\u30F3\u30C9\u30DD\u30A4\u30F3\u30C8\u306E Bearer \u30C8\u30FC\u30AF\u30F3\u3068\u3057\u3066\u3053\u306E\u30AD\u30FC\u3092\u4F7F\u7528\u3057\u307E\u3059\u3002Orca \u306F\u30B7\u30FC\u30AF\u30EC\u30C3\u30C8\u306B\u4FDD\u5B58\u3057\u307E\u3059\u3002",
+    copyKey: "API\u30AD\u30FC\u3092\u30B3\u30D4\u30FC",
+    rotate: "\u65B0\u3057\u3044\u30AD\u30FC\u3092\u751F\u6210",
+    revoke: "\u53D6\u308A\u6D88\u3059",
+    replaceTitle: "\u72EC\u81EA\u306E\u30AD\u30FC\u3092\u4F7F\u7528",
+    replaceLabel: "\u65B0\u3057\u3044\u30AD\u30FC",
+    replaceHelp: "32 \u30D0\u30A4\u30C8\u4EE5\u4E0A\u306E\u30E9\u30F3\u30C0\u30E0\u30C7\u30FC\u30BF\u3092\u30D1\u30C7\u30A3\u30F3\u30B0\u306A\u3057\u306E base64url \u3067\u30A8\u30F3\u30B3\u30FC\u30C9\u3057\u3066\u4F7F\u7528\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    replaceError: "43\u301C128 \u6587\u5B57\u306E\u82F1\u6570\u5B57\u3001\u30CF\u30A4\u30D5\u30F3\u3001\u30A2\u30F3\u30C0\u30FC\u30B9\u30B3\u30A2\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    replace: "\u30AD\u30FC\u3092\u7F6E\u63DB",
+    rotateTitle: "\u65B0\u3057\u3044 API\u30AD\u30FC\u3092\u751F\u6210\u3057\u307E\u3059\u304B\uFF1F",
+    rotateBody: "\u73FE\u5728\u306E\u30AD\u30FC\u306F\u76F4\u3061\u306B\u7121\u52B9\u306B\u306A\u308A\u3001\u3053\u306E\u30AD\u30FC\u3067\u4F5C\u6210\u3055\u308C\u305F\u3059\u3079\u3066\u306E OAuth \u8A8D\u53EF\u3082\u53D6\u308A\u6D88\u3055\u308C\u307E\u3059\u3002\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8\u306E\u66F4\u65B0\u304C\u5FC5\u8981\u3067\u3059\u3002",
+    confirmRotate: "\u65B0\u3057\u3044\u30AD\u30FC\u3092\u751F\u6210",
+    revokeTitle: "API\u30AD\u30FC\u3092\u53D6\u308A\u6D88\u3057\u307E\u3059\u304B\uFF1F",
+    revokeBody: "\u65B0\u3057\u3044\u30AD\u30FC\u3092\u751F\u6210\u307E\u305F\u306F\u8A2D\u5B9A\u3059\u308B\u307E\u3067\u3001\u3059\u3079\u3066\u306E\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8\u306F\u30A2\u30AF\u30BB\u30B9\u3067\u304D\u306A\u304F\u306A\u308A\u3001\u3059\u3079\u3066\u306E OAuth \u8A8D\u53EF\u3082\u53D6\u308A\u6D88\u3055\u308C\u307E\u3059\u3002",
+    confirmRevoke: "\u30AD\u30FC\u3092\u53D6\u308A\u6D88\u3059",
+    replaceConfirmTitle: "API\u30AD\u30FC\u3092\u7F6E\u63DB\u3057\u307E\u3059\u304B\uFF1F",
+    replaceConfirmBody: "\u73FE\u5728\u306E\u30AD\u30FC\u3068\u3001\u3053\u306E\u30AD\u30FC\u3067\u4F5C\u6210\u3055\u308C\u305F\u3059\u3079\u3066\u306E OAuth \u8A8D\u53EF\u306F\u76F4\u3061\u306B\u7121\u52B9\u306B\u306A\u308A\u307E\u3059\u3002",
+    confirmReplace: "\u30AD\u30FC\u3092\u7F6E\u63DB",
+    working: "\u51E6\u7406\u4E2D\u2026",
+    diagnostics: "\u8A3A\u65AD",
+    noDiagnostics: "\u30A4\u30D9\u30F3\u30C8\u914D\u4FE1\u5C65\u6B74\u306F\u307E\u3060\u3042\u308A\u307E\u305B\u3093\u3002",
+    ok: "\u5B8C\u4E86",
+    saved: "\u8A2D\u5B9A\u3092\u4FDD\u5B58\u3057\u307E\u3057\u305F",
+    keyUpdated: "API\u30AD\u30FC\u3092\u66F4\u65B0\u3057\u307E\u3057\u305F",
+    err: {
+      timeout: "\u30EF\u30FC\u30AB\u30FC\u304C\u6642\u9593\u5185\u306B\u5FDC\u7B54\u3057\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u7DE8\u96C6\u5185\u5BB9\u306F\u4FDD\u6301\u3055\u308C\u3066\u3044\u307E\u3059\u3002\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002",
+      unavailable: "MCP Server for Orca \u30EF\u30FC\u30AB\u30FC\u304C\u5B9F\u884C\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002\u30D7\u30E9\u30B0\u30A4\u30F3\u304C\u6709\u52B9\u306B\u306A\u3063\u3066\u3044\u308B\u304B\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+      unknown_method: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306E\u30EF\u30FC\u30AB\u30FC\u306F\u30B3\u30F3\u30C8\u30ED\u30FC\u30EB\u30D1\u30CD\u30EB\u306B\u5BFE\u5FDC\u3057\u3066\u3044\u307E\u305B\u3093\u3002",
+      capability_denied: "Orca \u304C\u30EA\u30AF\u30A8\u30B9\u30C8\u3092\u62D2\u5426\u3057\u307E\u3057\u305F\u3002\u30D7\u30E9\u30B0\u30A4\u30F3\u306E\u6A29\u9650\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+      bad_reply: "\u30EF\u30FC\u30AB\u30FC\u304B\u3089\u4E88\u671F\u3057\u306A\u3044\u5FDC\u7B54\u304C\u8FD4\u3055\u308C\u307E\u3057\u305F\u3002",
+      generic: "\u30EA\u30AF\u30A8\u30B9\u30C8\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002"
+    },
+    authNone: "\u8A8D\u8A3C\u306A\u3057",
+    keyRevoked: "\u30AD\u30FC\u3092\u53D6\u308A\u6D88\u3057\u307E\u3057\u305F",
+    enableServer: "MCP \u30B5\u30FC\u30D0\u30FC\u3092\u6709\u52B9\u5316",
+    pausedBody: "\u63A5\u7D9A\u3001\u5F85\u6A5F\u4E2D\u306E\u30B8\u30E7\u30D6\u3001\u30A4\u30D9\u30F3\u30C8\u914D\u4FE1\u306F\u4E00\u6642\u505C\u6B62\u4E2D\u3067\u3059\u3002\u5B9F\u884C\u4E2D\u306E Agent \u306F\u7D99\u7D9A\u3057\u307E\u3059\u3002",
+    tunnelAutoConnect: "\u8D77\u52D5\u6642\u306B\u81EA\u52D5\u63A5\u7D9A\u3057\u3001\u5207\u65AD\u5F8C\u306B\u518D\u8A66\u884C\u3057\u307E\u3059\u3002",
+    setUpTunnel: "\u30C8\u30F3\u30CD\u30EB\u3092\u8A2D\u5B9A",
+    tunnelSettings: "\u30C8\u30F3\u30CD\u30EB\u8A2D\u5B9A",
+    finish3OAuth: "\u300COAuth\u300D\u3092\u9078\u629E\u3057\u3001\u3053\u306E\u30B3\u30F3\u30D4\u30E5\u30FC\u30BF\u306E\u30D6\u30E9\u30A6\u30B6\u3067 Orca API\u30AD\u30FC\u3092\u5165\u529B\u3057\u307E\u3059\u3002",
+    accessLimit: "\u30A2\u30AF\u30BB\u30B9\u4E0A\u9650",
+    authMode: "ChatGPT \u8A8D\u8A3C",
+    authOAuth: "OAuth\uFF08\u5B9F\u9A13\u7684\uFF09",
+    authOAuthHelp: "Orca API\u30AD\u30FC\u3092\u4F7F\u7528\u3057\u3066\u3001\u3053\u306E\u30B3\u30F3\u30D4\u30E5\u30FC\u30BF\u306E\u30D6\u30E9\u30A6\u30B6\u3067\u8A8D\u53EF\u3057\u307E\u3059\u3002",
+    authNoneHelp: "\u30C8\u30F3\u30CD\u30EB\u304C Orca \u3078\u306E\u8A8D\u8A3C\u3092\u884C\u3044\u307E\u3059\u3002\u30E6\u30FC\u30B6\u30FC\u306F\u4FDD\u5B58\u6E08\u307F\u306E\u6A29\u9650\u3092\u5171\u6709\u3057\u307E\u3059\u3002",
+    oauthLocalOnly: "\u30D6\u30E9\u30A6\u30B6\u3067\u306E\u8A8D\u53EF\u306F\u3053\u306E\u30B3\u30F3\u30D4\u30E5\u30FC\u30BF\u4E0A\u3067\u884C\u3046\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059\u3002",
+    needServerKey: "\u5148\u306B\u30B5\u30FC\u30D0\u30FC\u3092\u8D77\u52D5\u3057\u3066 API\u30AD\u30FC\u3092\u751F\u6210\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    setUpKey: "\u30AD\u30FC\u3092\u8A2D\u5B9A",
+    queueHelp: "\u4E0A\u9650\u3092\u8D85\u3048\u305F\u30B8\u30E7\u30D6\u306F\u9806\u756A\u5F85\u3061\u306B\u306A\u308A\u307E\u3059\u3002\u5404\u30EF\u30FC\u30AF\u30B9\u30DA\u30FC\u30B9\u3067\u306F\u4E00\u5EA6\u306B 1 \u3064\u306E\u30B8\u30E7\u30D6\u304C\u5B9F\u884C\u3055\u308C\u307E\u3059\u3002",
+    openAiKeyElsewhere: "OpenAI \u30AD\u30FC\u306F ChatGPT \u30C8\u30F3\u30CD\u30EB\u8A2D\u5B9A\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    activeJobs: { other: "\u5B9F\u884C\u4E2D\u306E\u30B8\u30E7\u30D6 {n} \u4EF6" },
+    pendingApprovals: { other: "\u627F\u8A8D\u5F85\u3061 {n} \u4EF6" },
+    selfTestOk: {
+      other: "\u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u306F\u6B63\u5E38\u306B\u52D5\u4F5C\u3057\u3066\u3044\u307E\u3059\u3002\u73FE\u5728\u306E\u6A29\u9650\u3067 {n} \u500B\u306E\u30C4\u30FC\u30EB\u304C\u5229\u7528\u53EF\u80FD\u3067\u3059\u3002"
+    }
+  },
+  auth: {
+    title: "MCP Server for Orca \u3092\u8A8D\u53EF",
+    heading: "MCP Server for Orca \u306B\u63A5\u7D9A",
+    returnTo: "{client} \u306B\u623B\u308B",
+    allowAccess: "Orca \u3067\u8A2D\u5B9A\u6E08\u307F\u306E\u30DB\u30B9\u30C8\u3068\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u5185\u3067\u3001{scopes} \u3078\u306E 30 \u65E5\u9593\u306E\u30A2\u30AF\u30BB\u30B9\u3092\u8A31\u53EF\u3057\u307E\u3059\u3002",
+    keyLabel: "Orca API\u30AD\u30FC",
+    button: "\u63A5\u7D9A\u3092\u8A8D\u53EF"
+  }
+};
+var ja_default2 = catalog4;
+
+// src/i18n/locales/ko.ts
+var catalog5 = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "MCP Server for Orca \uB85C\uB4DC \uC911\u2026",
+    loadFailed: "MCP Server for Orca \uC6CC\uCEE4\uC5D0 \uC5F0\uACB0\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4",
+    online: "\uC2E4\uD589 \uC911",
+    offline: "\uC911\uC9C0\uB428",
+    unsaved: "\uC800\uC7A5\uB418\uC9C0 \uC54A\uC740 \uBCC0\uACBD \uC0AC\uD56D",
+    keyActive: "\uD65C\uC131",
+    keyMissing: "\uBBF8\uC124\uC815",
+    refresh: "\uC0C8\uB85C\uACE0\uCE68",
+    refreshing: "\uC0C8\uB85C\uACE0\uCE68 \uC911\u2026",
+    test: "\uB85C\uCEEC \uC790\uCCB4 \uD14C\uC2A4\uD2B8 \uC2E4\uD589",
+    testing: "\uD14C\uC2A4\uD2B8 \uC911\u2026",
+    retry: "\uC11C\uBC84 \uB2E4\uC2DC \uC2DC\uC791",
+    restarting: "\uB2E4\uC2DC \uC2DC\uC791 \uC911\u2026",
+    copied: "\uBCF5\uC0AC\uB428",
+    copying: "\uBCF5\uC0AC \uC911\u2026",
+    // Tunnel
+    tunnelTitle: "ChatGPT \uD130\uB110",
+    tunnelDesc: "\uACF5\uAC1C URL\uC774\uB098 VPN\uC774 \uD544\uC694\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.",
+    tunnelOff: "\uAEBC\uC9D0",
+    tunnelDownloading: "\uB7F0\uD0C0\uC784 \uB2E4\uC6B4\uB85C\uB4DC \uC911",
+    tunnelStarting: "\uC2DC\uC791 \uC911",
+    tunnelReady: "\uC5F0\uACB0\uB428",
+    tunnelError: "\uC8FC\uC758 \uD544\uC694",
+    openTunnels: "ID \uBC1B\uAE30",
+    tunnelId: "\uD130\uB110 ID",
+    tunnelIdError: "OpenAI Tunnels\uC758 \uC804\uCCB4 ID\uB97C \uBD99\uC5EC\uB123\uC73C\uC138\uC694.",
+    step2Body: "\u201CRestricted\u201D\uB97C \uC120\uD0DD\uD558\uACE0 \u201CTunnels\u201D\uC758 \u201CRead\u201D \uBC0F \u201CUse\u201D \uAD8C\uD55C\uC744 \uBD80\uC5EC\uD558\uC138\uC694. \uC0AD\uC81C\uD558\uAE30 \uC804\uAE4C\uC9C0 Orca \uC2DC\uD06C\uB9BF\uC5D0 \uC800\uC7A5\uB429\uB2C8\uB2E4.",
+    openKeys: "\uD0A4 \uBC1B\uAE30",
+    runtimeKey: "OpenAI API \uD0A4",
+    runtimeKeyError: "sk-\uB85C \uC2DC\uC791\uD558\uB294 OpenAI API \uD0A4\uB97C \uBD99\uC5EC\uB123\uC73C\uC138\uC694.",
+    runtimeKeyAdmin: "\uAD00\uB9AC\uC790 \uD0A4\uB294 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uC77C\uBC18 \uD504\uB85C\uC81D\uD2B8 \uD0A4\uB97C \uC0AC\uC6A9\uD558\uC138\uC694.",
+    runtimeKeyReuse: "\uD604\uC7AC \uC0AC\uC6A9 \uC911\uC778 \uD0A4\uB85C \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uB824\uBA74 \uBE44\uC6CC \uB450\uC138\uC694.",
+    step3Body: "Orca\uAC00 OpenAI \uB7F0\uD0C0\uC784\uC744 \uB2E4\uC6B4\uB85C\uB4DC\uD558\uACE0 \uAC80\uC99D\uD569\uB2C8\uB2E4. \uBAA8\uB4E0 \uD130\uB110 \uC0AC\uC6A9\uC790\uAC00 \uC774 \uC561\uC138\uC2A4 \uC218\uC900\uC744 \uACF5\uC720\uD569\uB2C8\uB2E4.",
+    connect: "\uD130\uB110 \uC5F0\uACB0",
+    connecting: "\uC5F0\uACB0 \uC911\u2026",
+    retryTunnel: "\uB2E4\uC2DC \uC2DC\uB3C4",
+    downloadingBody: "\uACF5\uC2DD OpenAI \uD130\uB110 \uB7F0\uD0C0\uC784\uC744 \uB2E4\uC6B4\uB85C\uB4DC\uD558\uACE0 \uAC80\uC99D\uD558\uB294 \uC911\u2026",
+    startingBody: "\uD130\uB110 \uB7F0\uD0C0\uC784\uC744 \uC2DC\uC791\uD558\uB294 \uC911\u2026",
+    finishTitle: "ChatGPT\uC5D0\uC11C \uC124\uC815 \uC644\uB8CC",
+    finish1: "\u201CPlugins\u201D\uB97C \uC5F4\uACE0 \u201CAdd custom MCP server\u201D\uB97C \uC120\uD0DD\uD558\uC138\uC694.",
+    finish2: "\uC5F0\uACB0 \uBC29\uC2DD\uC73C\uB85C \u201CTunnel\u201D\uC744 \uC120\uD0DD\uD558\uACE0 \uAC19\uC740 \uD130\uB110 ID\uB97C \uBD99\uC5EC\uB123\uC73C\uC138\uC694.",
+    finish3: "\u201CNo authentication\u201D\uC744 \uC120\uD0DD\uD558\uC138\uC694. \uD130\uB110\uC774 Orca\uC5D0 \uC778\uC99D\uD569\uB2C8\uB2E4.",
+    finishNote: "\uC774 \uD130\uB110\uC744 \uC0AC\uC6A9\uD560 \uC218 \uC788\uB294 \uBAA8\uB4E0 \uC0AC\uC6A9\uC790\uAC00 \uD604\uC7AC Orca \uC815\uCC45\uC73C\uB85C \uC561\uC138\uC2A4\uB97C \uACF5\uC720\uD569\uB2C8\uB2E4:",
+    copyId: "ID \uBCF5\uC0AC",
+    disconnect: "\uC790\uACA9 \uC99D\uBA85 \uC0AD\uC81C",
+    disconnecting: "\uC5F0\uACB0 \uD574\uC81C \uC911\u2026",
+    stopTitle: "\uD130\uB110 \uC790\uACA9 \uC99D\uBA85\uC744 \uC0AD\uC81C\uD560\uAE4C\uC694?",
+    stopBody: "ChatGPT\uAC00 \uC774 \uD130\uB110\uC744 \uD1B5\uD574 \uB354 \uC774\uC0C1 \uC561\uC138\uC2A4\uD560 \uC218 \uC5C6\uC73C\uBA70 Orca\uC5D0\uC11C \uB7F0\uD0C0\uC784 \uD0A4\uAC00 \uC0AD\uC81C\uB429\uB2C8\uB2E4. \uB2E4\uC2DC \uC5F0\uACB0\uD558\uB824\uBA74 \uD0A4\uAC00 \uD544\uC694\uD569\uB2C8\uB2E4.",
+    confirmStop: "\uC0AD\uC81C",
+    // Other clients
+    connectTitle: "MCP \uC5D4\uB4DC\uD3EC\uC778\uD2B8",
+    noEndpoints: "\uC800\uC7A5\uB41C \uC124\uC815\uC73C\uB85C \uC5F0\uACB0\uD560 \uC218 \uC788\uB294 \uC5D4\uB4DC\uD3EC\uC778\uD2B8\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.",
+    copyUrl: "URL \uBCF5\uC0AC",
+    kind: { local: "\uC774 \uCEF4\uD4E8\uD130", lan: "\uB85C\uCEEC \uB124\uD2B8\uC6CC\uD06C", vpn: "VPN", internet: "\uC778\uD130\uB137" },
+    networkTitle: "\uB124\uD2B8\uC6CC\uD06C",
+    networkDesc: "\uB85C\uCEEC \uBC0F LAN \uC561\uC138\uC2A4\uB294 \uD56D\uC0C1 \uCF1C\uC838 \uC788\uC2B5\uB2C8\uB2E4.",
+    port: "\uD3EC\uD2B8",
+    portError: "1024\uC5D0\uC11C 65535 \uC0AC\uC774\uC758 \uC815\uC218\uB97C \uC785\uB825\uD558\uC138\uC694.",
+    vpn: "VPN \uD5C8\uC6A9",
+    internet: "\uC778\uD130\uB137 \uD5C8\uC6A9",
+    internetHelp: "\uC9C1\uC811 \uC6B4\uC601\uD558\uB294 HTTPS \uB9AC\uBC84\uC2A4 \uD504\uB85D\uC2DC\uC6A9\uC785\uB2C8\uB2E4. ChatGPT \uD130\uB110\uC5D0\uB294 \uD544\uC694\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uC774 \uC2A4\uC704\uCE58\uB9CC\uC73C\uB85C\uB294 \uD130\uB110\uC774\uB098 DNS \uB808\uCF54\uB4DC\uAC00 \uC0DD\uC131\uB418\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.",
+    origin: "\uACF5\uAC1C HTTPS \uCD9C\uCC98",
+    originHelp: "\uC608: https://orca.example.org (/mcp \uC81C\uC678).",
+    originError: "\uACBD\uB85C, \uCFFC\uB9AC \uB610\uB294 \uC790\uACA9 \uC99D\uBA85 \uC5C6\uC774 https://host \uB610\uB294 https://host:port \uD615\uC2DD\uC744 \uC0AC\uC6A9\uD558\uC138\uC694.",
+    originRequired: "\uC778\uD130\uB137 \uC561\uC138\uC2A4\uC5D0\uB294 \uACF5\uAC1C HTTPS \uCD9C\uCC98\uAC00 \uD544\uC694\uD569\uB2C8\uB2E4.",
+    proxy: "\uC2E0\uB8B0\uD560 \uC218 \uC788\uB294 \uD504\uB85D\uC2DC IP",
+    proxyHelp: "\uC120\uD0DD \uC0AC\uD56D. \uC774 \uC8FC\uC18C\uC758 \uC804\uB2EC \uD5E4\uB354\uB9CC \uC2E0\uB8B0\uD569\uB2C8\uB2E4. \uD504\uB85D\uC2DC\uAC00 \uC774 \uCEF4\uD4E8\uD130\uC5D0 \uC788\uC73C\uBA74 \uBE44\uC6CC \uB450\uC138\uC694.",
+    proxyError: "\uB2E8\uC77C IPv4 \uB610\uB294 IPv6 \uC8FC\uC18C\uB97C \uC785\uB825\uD558\uC138\uC694.",
+    accessTitle: "\uAD8C\uD55C",
+    policy: "\uC561\uC138\uC2A4 \uC815\uCC45",
+    policyRead: "\uC77D\uAE30 \uC804\uC6A9",
+    policyReadHelp: "\uD638\uC2A4\uD2B8, \uC6CC\uD06C\uC2A4\uD398\uC774\uC2A4, \uC138\uC158, \uC791\uC5C5 \uBC0F \uC774\uBCA4\uD2B8\uB97C \uC870\uD68C\uD569\uB2C8\uB2E4.",
+    policyDispatch: "\uC77D\uAE30 \uBC0F \uC2E4\uD589",
+    policyDispatchHelp: "\uD074\uB77C\uC774\uC5B8\uD2B8\uAC00 \uC6CC\uD06C\uC2A4\uD398\uC774\uC2A4\uB97C \uBCC0\uACBD\uD558\uACE0 \uD30C\uC77C\uC744 \uD3B8\uC9D1\uD558\uB294 \uC5D0\uC774\uC804\uD2B8\uB97C \uC2E4\uD589\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.",
+    policyFull: "\uBAA8\uB4E0 \uC791\uC5C5",
+    policyFullHelp: "\uD130\uBBF8\uB110 \uC785\uB825, \uC2B9\uC778 \uACB0\uC815 \uBC0F \uD30C\uAD34\uC801 \uC791\uC5C5\uB3C4 \uD3EC\uD568\uB429\uB2C8\uB2E4.",
+    parallelism: "\uD638\uC2A4\uD2B8\uB2F9 \uB3D9\uC2DC \uC791\uC5C5 \uC218",
+    save: "\uBCC0\uACBD \uC0AC\uD56D \uC800\uC7A5",
+    saving: "\uC800\uC7A5 \uC911\u2026",
+    discard: "\uBC84\uB9AC\uAE30",
+    fixErrors: "\uC800\uC7A5\uD558\uB824\uBA74 \uAC15\uC870 \uD45C\uC2DC\uB41C \uD544\uB4DC\uB97C \uC218\uC815\uD558\uC138\uC694.",
+    staleTitle: "\uB2E4\uB978 \uACF3\uC5D0\uC11C \uC124\uC815\uC774 \uBCC0\uACBD\uB428",
+    staleBody: "\uD3B8\uC9D1\uC744 \uC2DC\uC791\uD55C \uD6C4 \uC800\uC7A5\uB41C \uAD6C\uC131\uC774 \uBCC0\uACBD\uB418\uC5C8\uC2B5\uB2C8\uB2E4. \uD3B8\uC9D1 \uB0B4\uC6A9\uC744 \uC720\uC9C0\uD574 \uB36E\uC5B4\uC4F0\uAC70\uB098 \uC800\uC7A5\uB41C \uAC12\uC744 \uBD88\uB7EC\uC624\uC138\uC694.",
+    keepMine: "\uB0B4 \uD3B8\uC9D1 \uB0B4\uC6A9 \uC720\uC9C0",
+    loadSaved: "\uC800\uC7A5\uB41C \uAC12 \uBD88\uB7EC\uC624\uAE30",
+    cancel: "\uCDE8\uC18C",
+    keyTitle: "Orca API \uD0A4",
+    keyDesc: "\uC704 MCP \uC5D4\uB4DC\uD3EC\uC778\uD2B8\uC758 Bearer \uD1A0\uD070\uC73C\uB85C \uC774 \uD0A4\uB97C \uC0AC\uC6A9\uD558\uC138\uC694. Orca\uB294 \uC774 \uD0A4\uB97C \uC2DC\uD06C\uB9BF\uC5D0 \uC800\uC7A5\uD569\uB2C8\uB2E4.",
+    copyKey: "API \uD0A4 \uBCF5\uC0AC",
+    rotate: "\uC0C8 \uD0A4 \uC0DD\uC131",
+    revoke: "\uBB34\uD6A8\uD654",
+    replaceTitle: "\uB0B4 \uD0A4 \uC0AC\uC6A9",
+    replaceLabel: "\uAD50\uCCB4\uD560 \uD0A4",
+    replaceHelp: "\uD328\uB529 \uC5C6\uB294 base64url\uB85C \uC778\uCF54\uB529\uB41C 32\uBC14\uC774\uD2B8 \uC774\uC0C1\uC758 \uBB34\uC791\uC704 \uAC12\uC744 \uC0AC\uC6A9\uD558\uC138\uC694.",
+    replaceError: "\uC601\uBB38\uC790, \uC22B\uC790, \uD558\uC774\uD508 \uB610\uB294 \uBC11\uC904\uB85C 43\u2013128\uC790\uB97C \uC785\uB825\uD558\uC138\uC694.",
+    replace: "\uD0A4 \uAD50\uCCB4",
+    rotateTitle: "\uC0C8 API \uD0A4\uB97C \uC0DD\uC131\uD560\uAE4C\uC694?",
+    rotateBody: "\uD604\uC7AC \uD0A4\uB294 \uC989\uC2DC \uC791\uB3D9\uC774 \uC911\uC9C0\uB418\uBA70 \uC774 \uD0A4\uB85C \uBC1C\uAE09\uB41C \uBAA8\uB4E0 OAuth \uAD8C\uD55C \uBD80\uC5EC\uAC00 \uBB34\uD6A8\uD654\uB429\uB2C8\uB2E4. \uD074\uB77C\uC774\uC5B8\uD2B8\uB97C \uC5C5\uB370\uC774\uD2B8\uD574\uC57C \uD569\uB2C8\uB2E4.",
+    confirmRotate: "\uC0C8 \uD0A4 \uC0DD\uC131",
+    revokeTitle: "API \uD0A4\uB97C \uBB34\uD6A8\uD654\uD560\uAE4C\uC694?",
+    revokeBody: "\uC0C8 \uD0A4\uB97C \uC0DD\uC131\uD558\uAC70\uB098 \uC124\uC815\uD560 \uB54C\uAE4C\uC9C0 \uBAA8\uB4E0 \uD074\uB77C\uC774\uC5B8\uD2B8\uC758 \uC561\uC138\uC2A4\uAC00 \uC911\uB2E8\uB418\uACE0 \uBAA8\uB4E0 OAuth \uAD8C\uD55C \uBD80\uC5EC\uAC00 \uBB34\uD6A8\uD654\uB429\uB2C8\uB2E4.",
+    confirmRevoke: "\uD0A4 \uBB34\uD6A8\uD654",
+    replaceConfirmTitle: "API \uD0A4\uB97C \uAD50\uCCB4\uD560\uAE4C\uC694?",
+    replaceConfirmBody: "\uD604\uC7AC \uD0A4\uC640 \uC774 \uD0A4\uB85C \uBC1C\uAE09\uB41C \uBAA8\uB4E0 OAuth \uAD8C\uD55C \uBD80\uC5EC\uAC00 \uC989\uC2DC \uC791\uB3D9 \uC911\uC9C0\uB429\uB2C8\uB2E4.",
+    confirmReplace: "\uD0A4 \uAD50\uCCB4",
+    working: "\uCC98\uB9AC \uC911\u2026",
+    diagnostics: "\uC9C4\uB2E8",
+    noDiagnostics: "\uC544\uC9C1 \uC774\uBCA4\uD2B8 \uC804\uB2EC \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.",
+    ok: "\uC644\uB8CC",
+    saved: "\uC124\uC815\uC774 \uC800\uC7A5\uB418\uC5C8\uC2B5\uB2C8\uB2E4",
+    keyUpdated: "API \uD0A4\uAC00 \uC5C5\uB370\uC774\uD2B8\uB418\uC5C8\uC2B5\uB2C8\uB2E4",
+    err: {
+      timeout: "\uC6CC\uCEE4\uAC00 \uC81C\uC2DC\uAC04\uC5D0 \uC751\uB2F5\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4. \uD3B8\uC9D1 \uB0B4\uC6A9\uC740 \uC720\uC9C0\uB418\uBBC0\uB85C \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.",
+      unavailable: "MCP Server for Orca \uC6CC\uCEE4\uAC00 \uC2E4\uD589 \uC911\uC774 \uC544\uB2D9\uB2C8\uB2E4. \uD50C\uB7EC\uADF8\uC778\uC774 \uD65C\uC131\uD654\uB418\uC5B4 \uC788\uB294\uC9C0 \uD655\uC778\uD558\uC138\uC694.",
+      unknown_method: "\uC774 \uBC84\uC804\uC758 \uC6CC\uCEE4\uB294 \uC81C\uC5B4\uD310\uC744 \uC9C0\uC6D0\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.",
+      capability_denied: "Orca\uAC00 \uC694\uCCAD\uC744 \uAC70\uBD80\uD588\uC2B5\uB2C8\uB2E4. \uD50C\uB7EC\uADF8\uC778 \uAD8C\uD55C\uC744 \uD655\uC778\uD558\uC138\uC694.",
+      bad_reply: "\uC6CC\uCEE4\uAC00 \uC608\uAE30\uCE58 \uC54A\uC740 \uC751\uB2F5\uC744 \uBCF4\uB0C8\uC2B5\uB2C8\uB2E4.",
+      generic: "\uC694\uCCAD\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4."
+    },
+    authNone: "\uC778\uC99D \uC5C6\uC74C",
+    keyRevoked: "\uD0A4\uAC00 \uBB34\uD6A8\uD654\uB418\uC5C8\uC2B5\uB2C8\uB2E4",
+    enableServer: "MCP \uC11C\uBC84 \uD65C\uC131\uD654",
+    pausedBody: "\uC5F0\uACB0, \uB300\uAE30 \uC911\uC778 \uC791\uC5C5 \uBC0F \uC774\uBCA4\uD2B8 \uC804\uB2EC\uC774 \uC77C\uC2DC \uC911\uC9C0\uB418\uC5C8\uC2B5\uB2C8\uB2E4. \uC2E4\uD589 \uC911\uC778 \uC5D0\uC774\uC804\uD2B8\uB294 \uACC4\uC18D \uC9C4\uD589\uB429\uB2C8\uB2E4.",
+    tunnelAutoConnect: "\uC2DC\uC791 \uC2DC \uC790\uB3D9\uC73C\uB85C \uC5F0\uACB0\uD558\uBA70 \uC5F0\uACB0\uC774 \uB04A\uC5B4\uC9C0\uBA74 \uB2E4\uC2DC \uC2DC\uB3C4\uD569\uB2C8\uB2E4.",
+    setUpTunnel: "\uD130\uB110 \uAD6C\uC131",
+    tunnelSettings: "\uD130\uB110 \uC124\uC815",
+    finish3OAuth: "\u201COAuth\u201D\uB97C \uC120\uD0DD\uD558\uACE0 \uC774 \uCEF4\uD4E8\uD130\uC758 \uBE0C\uB77C\uC6B0\uC800\uC5D0\uC11C Orca API \uD0A4\uB97C \uC785\uB825\uD558\uC138\uC694.",
+    accessLimit: "\uC561\uC138\uC2A4 \uC81C\uD55C",
+    authMode: "ChatGPT \uC778\uC99D",
+    authOAuth: "OAuth(\uC2E4\uD5D8\uC801)",
+    authOAuthHelp: "Orca API \uD0A4\uB97C \uC0AC\uC6A9\uD558\uC5EC \uC774 \uCEF4\uD4E8\uD130\uC758 \uBE0C\uB77C\uC6B0\uC800\uC5D0\uC11C \uAD8C\uD55C\uC744 \uBD80\uC5EC\uD569\uB2C8\uB2E4.",
+    authNoneHelp: "\uD130\uB110\uC774 Orca\uC5D0 \uC778\uC99D\uD569\uB2C8\uB2E4. \uC0AC\uC6A9\uC790\uB294 \uC800\uC7A5\uB41C \uAD8C\uD55C\uC744 \uACF5\uC720\uD569\uB2C8\uB2E4.",
+    oauthLocalOnly: "\uBE0C\uB77C\uC6B0\uC800 \uAD8C\uD55C \uBD80\uC5EC\uB294 \uC774 \uCEF4\uD4E8\uD130\uC5D0\uC11C \uC9C4\uD589\uD574\uC57C \uD569\uB2C8\uB2E4.",
+    needServerKey: "\uBA3C\uC800 \uC11C\uBC84\uB97C \uC2DC\uC791\uD558\uACE0 API \uD0A4\uB97C \uC0DD\uC131\uD558\uC138\uC694.",
+    setUpKey: "\uD0A4 \uC124\uC815",
+    queueHelp: "\uCD08\uACFC \uC791\uC5C5\uC740 \uC21C\uC11C\uB300\uB85C \uB300\uAE30\uD569\uB2C8\uB2E4. \uAC01 \uC6CC\uD06C\uC2A4\uD398\uC774\uC2A4\uC5D0\uC11C\uB294 \uD55C \uBC88\uC5D0 \uD558\uB098\uC758 \uC791\uC5C5\uB9CC \uC2E4\uD589\uB429\uB2C8\uB2E4.",
+    openAiKeyElsewhere: "OpenAI \uD0A4\uB294 ChatGPT \uD130\uB110 \uC124\uC815\uC5D0\uC11C \uC785\uB825\uD558\uC138\uC694.",
+    activeJobs: { other: "\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5 {n}\uAC1C" },
+    pendingApprovals: { other: "\uC2B9\uC778 \uB300\uAE30 {n}\uAC74" },
+    selfTestOk: {
+      other: "\uB85C\uCEEC \uC11C\uBC84\uAC00 \uC815\uC0C1 \uC791\uB3D9 \uC911\uC785\uB2C8\uB2E4. \uD604\uC7AC \uAD8C\uD55C\uC73C\uB85C {n}\uAC1C\uC758 \uB3C4\uAD6C\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4."
+    }
+  },
+  auth: {
+    title: "MCP Server for Orca \uAD8C\uD55C \uBD80\uC5EC",
+    heading: "MCP Server for Orca\uC5D0 \uC5F0\uACB0",
+    returnTo: "{client}(\uC73C)\uB85C \uB3CC\uC544\uAC00\uAE30",
+    allowAccess: "Orca\uC5D0 \uAD6C\uC131\uB41C \uD638\uC2A4\uD2B8 \uBC0F \uD504\uB85C\uC81D\uD2B8 \uB0B4\uC5D0\uC11C 30\uC77C \uB3D9\uC548 {scopes} \uC561\uC138\uC2A4\uB97C \uD5C8\uC6A9\uD569\uB2C8\uB2E4.",
+    keyLabel: "Orca API \uD0A4",
+    button: "\uC5F0\uACB0 \uAD8C\uD55C \uBD80\uC5EC"
+  }
+};
+var ko_default2 = catalog5;
+
+// src/i18n/locales/es.ts
+var catalog6 = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "Cargando MCP Server for Orca\u2026",
+    loadFailed: "No se pudo conectar con el proceso de MCP Server for Orca",
+    online: "En ejecuci\xF3n",
+    offline: "Detenido",
+    unsaved: "Cambios sin guardar",
+    keyActive: "Activa",
+    keyMissing: "Sin configurar",
+    refresh: "Actualizar",
+    refreshing: "Actualizando\u2026",
+    test: "Ejecutar autodiagn\xF3stico local",
+    testing: "Probando\u2026",
+    retry: "Reiniciar servidor",
+    restarting: "Reiniciando\u2026",
+    copied: "Copiado",
+    copying: "Copiando\u2026",
+    // Tunnel
+    tunnelTitle: "T\xFAnel de ChatGPT",
+    tunnelDesc: "No requiere URL p\xFAblica ni VPN.",
+    tunnelOff: "Desactivado",
+    tunnelDownloading: "Descargando runtime",
+    tunnelStarting: "Iniciando",
+    tunnelReady: "Conectado",
+    tunnelError: "Requiere atenci\xF3n",
+    openTunnels: "Obtener ID",
+    tunnelId: "ID del t\xFAnel",
+    tunnelIdError: "Pega el ID completo de OpenAI Tunnels.",
+    step2Body: "Elige \xABRestricted\xBB con los permisos \xABRead\xBB y \xABUse\xBB en \xABTunnels\xBB. Se guarda en Secretos de Orca hasta que la olvides.",
+    openKeys: "Obtener clave",
+    runtimeKey: "Clave API de OpenAI",
+    runtimeKeyError: "Pega una clave API de OpenAI que empiece por sk-.",
+    runtimeKeyAdmin: "No se aceptan claves de administrador. Usa una clave de proyecto est\xE1ndar.",
+    runtimeKeyReuse: "D\xE9jalo vac\xEDo para reintentar con la clave ya en uso.",
+    step3Body: "Orca descarga y verifica el runtime de OpenAI. Todos los usuarios del t\xFAnel comparten este nivel de acceso.",
+    connect: "Conectar t\xFAnel",
+    connecting: "Conectando\u2026",
+    retryTunnel: "Reintentar",
+    downloadingBody: "Descargando y verificando el runtime oficial del t\xFAnel de OpenAI\u2026",
+    startingBody: "Iniciando el runtime del t\xFAnel\u2026",
+    finishTitle: "Termina en ChatGPT",
+    finish1: "Abre \xABPlugins\xBB y elige \xABAdd custom MCP server\xBB.",
+    finish2: "Elige \xABTunnel\xBB como conexi\xF3n y pega el mismo ID del t\xFAnel.",
+    finish3: "Selecciona \xABNo authentication\xBB. El t\xFAnel se autentica ante Orca.",
+    finishNote: "Quien pueda usar este t\xFAnel comparte el acceso con la pol\xEDtica actual de Orca:",
+    copyId: "Copiar ID",
+    disconnect: "Olvidar credenciales",
+    disconnecting: "Desconectando\u2026",
+    stopTitle: "\xBFOlvidar las credenciales del t\xFAnel?",
+    stopBody: "ChatGPT perder\xE1 el acceso por este t\xFAnel y Orca olvidar\xE1 la clave del runtime. Necesitar\xE1s una clave para volver a conectar.",
+    confirmStop: "Olvidar",
+    // Other clients
+    connectTitle: "Endpoint MCP",
+    noEndpoints: "No hay ning\xFAn endpoint accesible con los ajustes guardados.",
+    copyUrl: "Copiar URL",
+    kind: { local: "Este equipo", lan: "LAN", vpn: "VPN", internet: "Internet" },
+    networkTitle: "Red",
+    networkDesc: "El acceso local y por LAN est\xE1 siempre activado.",
+    port: "Puerto",
+    portError: "Introduce un n\xFAmero entero entre 1024 y 65535.",
+    vpn: "Permitir VPN",
+    internet: "Permitir Internet",
+    internetHelp: "Para tu propio proxy inverso HTTPS. No hace falta para el t\xFAnel de ChatGPT. Esta opci\xF3n por s\xED sola no crea un t\xFAnel ni un registro DNS.",
+    origin: "Origen HTTPS p\xFAblico",
+    originHelp: "Por ejemplo, https://orca.example.org, sin /mcp.",
+    originError: "Usa https://host o https://host:port sin ruta, consulta ni credenciales.",
+    originRequired: "El acceso desde Internet requiere un origen HTTPS p\xFAblico.",
+    proxy: "IP de proxy de confianza",
+    proxyHelp: "Opcional. Solo se aceptan encabezados reenviados desde esta direcci\xF3n. D\xE9jalo vac\xEDo para un proxy en este equipo.",
+    proxyError: "Introduce una \xFAnica direcci\xF3n IPv4 o IPv6.",
+    accessTitle: "Permisos",
+    policy: "Pol\xEDtica de acceso",
+    policyRead: "Solo lectura",
+    policyReadHelp: "Listar hosts, espacios de trabajo, sesiones, trabajos y eventos.",
+    policyDispatch: "Lectura y ejecuci\xF3n",
+    policyDispatchHelp: "Los clientes pueden modificar espacios de trabajo y ejecutar agentes que editan archivos.",
+    policyFull: "Todas las operaciones",
+    policyFullHelp: "Tambi\xE9n entrada de terminal, decisiones de aprobaci\xF3n y acciones destructivas.",
+    parallelism: "Trabajos simult\xE1neos por host",
+    save: "Guardar cambios",
+    saving: "Guardando\u2026",
+    discard: "Descartar",
+    fixErrors: "Corrige los campos marcados para guardar.",
+    staleTitle: "Ajustes modificados en otro lugar",
+    staleBody: "La configuraci\xF3n guardada cambi\xF3 despu\xE9s de que empezaras a editar. Conserva tus cambios para sobrescribirla o carga los valores guardados.",
+    keepMine: "Conservar mis cambios",
+    loadSaved: "Cargar valores guardados",
+    cancel: "Cancelar",
+    keyTitle: "Clave API de Orca",
+    keyDesc: "Usa esta clave como token Bearer para el endpoint MCP de arriba. Orca la guarda en Secretos.",
+    copyKey: "Copiar clave API",
+    rotate: "Generar nueva clave",
+    revoke: "Revocar",
+    replaceTitle: "Usar tu propia clave",
+    replaceLabel: "Clave de reemplazo",
+    replaceHelp: "Usa 32 bytes aleatorios o m\xE1s codificados en base64url sin relleno.",
+    replaceError: "Usa 43\u2013128 letras, d\xEDgitos, guiones o guiones bajos.",
+    replace: "Reemplazar clave",
+    rotateTitle: "\xBFGenerar una nueva clave API?",
+    rotateBody: "La clave actual deja de funcionar de inmediato y todas las concesiones OAuth creadas con ella se revocan. Habr\xE1 que actualizar los clientes.",
+    confirmRotate: "Generar nueva clave",
+    revokeTitle: "\xBFRevocar la clave API?",
+    revokeBody: "Todos los clientes pierden el acceso y todas las concesiones OAuth se revocan hasta que generes o definas una nueva clave.",
+    confirmRevoke: "Revocar clave",
+    replaceConfirmTitle: "\xBFReemplazar la clave API?",
+    replaceConfirmBody: "La clave actual y todas las concesiones OAuth creadas con ella dejan de funcionar de inmediato.",
+    confirmReplace: "Reemplazar clave",
+    working: "Procesando\u2026",
+    diagnostics: "Diagn\xF3sticos",
+    noDiagnostics: "A\xFAn no hay env\xEDos de eventos.",
+    ok: "Listo",
+    saved: "Ajustes guardados",
+    keyUpdated: "Clave API actualizada",
+    err: {
+      timeout: "El proceso del plugin no respondi\xF3 a tiempo. Tus cambios se conservan; int\xE9ntalo de nuevo.",
+      unavailable: "El proceso de MCP Server for Orca no est\xE1 en ejecuci\xF3n. Comprueba que el plugin est\xE9 activado.",
+      unknown_method: "Esta versi\xF3n del proceso del plugin no es compatible con el panel de control.",
+      capability_denied: "Orca deneg\xF3 la solicitud. Comprueba los permisos del plugin.",
+      bad_reply: "El proceso del plugin envi\xF3 una respuesta inesperada.",
+      generic: "Error en la solicitud."
+    },
+    authNone: "Sin autenticaci\xF3n",
+    keyRevoked: "Clave revocada",
+    enableServer: "Activar servidor MCP",
+    pausedBody: "Las conexiones, los trabajos en cola y el env\xEDo de eventos est\xE1n en pausa. Los agentes en ejecuci\xF3n contin\xFAan.",
+    tunnelAutoConnect: "Se conecta autom\xE1ticamente al iniciar y reintenta tras desconectarse.",
+    setUpTunnel: "Configurar t\xFAnel",
+    tunnelSettings: "Ajustes del t\xFAnel",
+    finish3OAuth: "Selecciona \xABOAuth\xBB e introduce la clave API de Orca en un navegador de este equipo.",
+    accessLimit: "L\xEDmite de acceso",
+    authMode: "Autenticaci\xF3n de ChatGPT",
+    authOAuth: "OAuth (experimental)",
+    authOAuthHelp: "Autoriza en un navegador de este equipo con la clave API de Orca.",
+    authNoneHelp: "El t\xFAnel se autentica ante Orca. Los usuarios comparten los permisos guardados.",
+    oauthLocalOnly: "La autorizaci\xF3n en el navegador debe hacerse en este equipo.",
+    needServerKey: "Primero inicia el servidor y genera una clave API.",
+    setUpKey: "Configurar clave",
+    queueHelp: "Los trabajos adicionales esperan su turno. Cada espacio de trabajo ejecuta un trabajo a la vez.",
+    openAiKeyElsewhere: "Introduce las claves de OpenAI en los ajustes del t\xFAnel de ChatGPT.",
+    activeJobs: { one: "{n} trabajo activo", other: "{n} trabajos activos", many: "{n} trabajos activos" },
+    pendingApprovals: {
+      one: "{n} aprobaci\xF3n pendiente",
+      other: "{n} aprobaciones pendientes",
+      many: "{n} aprobaciones pendientes"
+    },
+    selfTestOk: {
+      one: "El servidor local funciona. Hay {n} herramienta disponible con los permisos actuales.",
+      other: "El servidor local funciona. Hay {n} herramientas disponibles con los permisos actuales.",
+      many: "El servidor local funciona. Hay {n} herramientas disponibles con los permisos actuales."
+    }
+  },
+  auth: {
+    title: "Autorizar MCP Server for Orca",
+    heading: "Conectar con MCP Server for Orca",
+    returnTo: "Volver a {client}",
+    allowAccess: "Permitir acceso durante 30 d\xEDas a {scopes} en los hosts y proyectos configurados en Orca.",
+    keyLabel: "Clave API de Orca",
+    button: "Autorizar conexi\xF3n"
+  }
+};
+var es_default2 = catalog6;
+
+// src/i18n/locales/fr.ts
+var catalog7 = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "Chargement de MCP Server for Orca\u2026",
+    loadFailed: "Impossible de joindre le processus de MCP Server for Orca",
+    online: "En cours",
+    offline: "Arr\xEAt\xE9",
+    unsaved: "Modifications non enregistr\xE9es",
+    keyActive: "Active",
+    keyMissing: "Non d\xE9finie",
+    refresh: "Actualiser",
+    refreshing: "Actualisation\u2026",
+    test: "Lancer l\u2019autodiagnostic local",
+    testing: "Test en cours\u2026",
+    retry: "Red\xE9marrer le serveur",
+    restarting: "Red\xE9marrage\u2026",
+    copied: "Copi\xE9",
+    copying: "Copie\u2026",
+    // Tunnel
+    tunnelTitle: "Tunnel ChatGPT",
+    tunnelDesc: "Pas besoin d\u2019URL publique ni de VPN.",
+    tunnelOff: "D\xE9sactiv\xE9",
+    tunnelDownloading: "T\xE9l\xE9chargement du runtime",
+    tunnelStarting: "D\xE9marrage",
+    tunnelReady: "Connect\xE9",
+    tunnelError: "Attention requise",
+    openTunnels: "Obtenir l\u2019ID",
+    tunnelId: "ID du tunnel",
+    tunnelIdError: "Collez l\u2019ID complet depuis OpenAI Tunnels.",
+    step2Body: "Choisissez \xAB\xA0Restricted\xA0\xBB avec \xAB\xA0Read\xA0\xBB et \xAB\xA0Use\xA0\xBB pour \xAB\xA0Tunnels\xA0\xBB. Enregistr\xE9e dans Secrets d\u2019Orca jusqu\u2019\xE0 ce que vous l\u2019oubliiez.",
+    openKeys: "Obtenir la cl\xE9",
+    runtimeKey: "Cl\xE9 API OpenAI",
+    runtimeKeyError: "Collez une cl\xE9 API OpenAI commen\xE7ant par sk-.",
+    runtimeKeyAdmin: "Les cl\xE9s d\u2019administration ne sont pas accept\xE9es. Utilisez une cl\xE9 de projet standard.",
+    runtimeKeyReuse: "Laissez vide pour r\xE9essayer avec la cl\xE9 d\xE9j\xE0 utilis\xE9e.",
+    step3Body: "Orca t\xE9l\xE9charge et v\xE9rifie le runtime OpenAI. Tous les utilisateurs du tunnel partagent ce niveau d\u2019acc\xE8s.",
+    connect: "Connecter le tunnel",
+    connecting: "Connexion\u2026",
+    retryTunnel: "R\xE9essayer",
+    downloadingBody: "T\xE9l\xE9chargement et v\xE9rification du runtime officiel du tunnel OpenAI\u2026",
+    startingBody: "D\xE9marrage du runtime du tunnel\u2026",
+    finishTitle: "Terminer dans ChatGPT",
+    finish1: "Ouvrez \xAB\xA0Plugins\xA0\xBB et choisissez \xAB\xA0Add custom MCP server\xA0\xBB.",
+    finish2: "Choisissez \xAB\xA0Tunnel\xA0\xBB comme connexion et collez le m\xEAme ID de tunnel.",
+    finish3: "S\xE9lectionnez \xAB\xA0No authentication\xA0\xBB. Le tunnel s\u2019authentifie aupr\xE8s d\u2019Orca.",
+    finishNote: "Toute personne pouvant utiliser ce tunnel partage l\u2019acc\xE8s selon la politique Orca actuelle\xA0:",
+    copyId: "Copier l\u2019ID",
+    disconnect: "Oublier les identifiants",
+    disconnecting: "D\xE9connexion\u2026",
+    stopTitle: "Oublier les identifiants du tunnel\xA0?",
+    stopBody: "ChatGPT perd l\u2019acc\xE8s via ce tunnel et Orca oublie la cl\xE9 du runtime. Vous aurez besoin d\u2019une cl\xE9 pour vous reconnecter.",
+    confirmStop: "Oublier",
+    // Other clients
+    connectTitle: "Point de terminaison MCP",
+    noEndpoints: "Aucun point de terminaison n\u2019est joignable avec les param\xE8tres enregistr\xE9s.",
+    copyUrl: "Copier l\u2019URL",
+    kind: { local: "Cet ordinateur", lan: "LAN", vpn: "VPN", internet: "Internet" },
+    networkTitle: "R\xE9seau",
+    networkDesc: "L\u2019acc\xE8s local et LAN est toujours activ\xE9.",
+    port: "Port",
+    portError: "Saisissez un nombre entier entre 1024 et 65535.",
+    vpn: "Autoriser le VPN",
+    internet: "Autoriser Internet",
+    internetHelp: "Pour votre propre proxy inverse HTTPS. Inutile pour le tunnel ChatGPT. Cette option seule ne cr\xE9e ni tunnel ni enregistrement DNS.",
+    origin: "Origine HTTPS publique",
+    originHelp: "Par exemple https://orca.example.org, sans /mcp.",
+    originError: "Utilisez https://host ou https://host:port sans chemin, requ\xEAte ni identifiants.",
+    originRequired: "L\u2019acc\xE8s depuis Internet n\xE9cessite une origine HTTPS publique.",
+    proxy: "IP du proxy de confiance",
+    proxyHelp: "Facultatif. Les en-t\xEAtes transf\xE9r\xE9s ne sont accept\xE9s que depuis cette adresse. Laissez vide pour un proxy sur cet ordinateur.",
+    proxyError: "Saisissez une seule adresse IPv4 ou IPv6.",
+    accessTitle: "Autorisations",
+    policy: "Politique d\u2019acc\xE8s",
+    policyRead: "Lecture seule",
+    policyReadHelp: "Lister les h\xF4tes, espaces de travail, sessions, t\xE2ches et \xE9v\xE9nements.",
+    policyDispatch: "Lecture et ex\xE9cution",
+    policyDispatchHelp: "Les clients peuvent modifier des espaces de travail et ex\xE9cuter des agents qui \xE9ditent des fichiers.",
+    policyFull: "Toutes les op\xE9rations",
+    policyFullHelp: "Inclut aussi la saisie dans le terminal, les d\xE9cisions d\u2019approbation et les actions destructives.",
+    parallelism: "T\xE2ches simultan\xE9es par h\xF4te",
+    save: "Enregistrer les modifications",
+    saving: "Enregistrement\u2026",
+    discard: "Abandonner",
+    fixErrors: "Corrigez les champs en surbrillance pour enregistrer.",
+    staleTitle: "Param\xE8tres modifi\xE9s ailleurs",
+    staleBody: "La configuration enregistr\xE9e a chang\xE9 depuis le d\xE9but de vos modifications. Conservez vos modifications pour l\u2019\xE9craser, ou chargez les valeurs enregistr\xE9es.",
+    keepMine: "Conserver mes modifications",
+    loadSaved: "Charger les valeurs enregistr\xE9es",
+    cancel: "Annuler",
+    keyTitle: "Cl\xE9 API Orca",
+    keyDesc: "Utilisez cette cl\xE9 comme jeton Bearer pour le point de terminaison MCP ci-dessus. Orca la stocke dans Secrets.",
+    copyKey: "Copier la cl\xE9 API",
+    rotate: "G\xE9n\xE9rer une nouvelle cl\xE9",
+    revoke: "R\xE9voquer",
+    replaceTitle: "Utiliser votre propre cl\xE9",
+    replaceLabel: "Cl\xE9 de remplacement",
+    replaceHelp: "Utilisez au moins 32 octets al\xE9atoires encod\xE9s en base64url sans remplissage.",
+    replaceError: "Utilisez 43\u2013128 lettres, chiffres, tirets ou traits de soulignement.",
+    replace: "Remplacer la cl\xE9",
+    rotateTitle: "G\xE9n\xE9rer une nouvelle cl\xE9 API\xA0?",
+    rotateBody: "La cl\xE9 actuelle cesse imm\xE9diatement de fonctionner et toutes les autorisations OAuth cr\xE9\xE9es avec elle sont r\xE9voqu\xE9es. Les clients devront \xEAtre mis \xE0 jour.",
+    confirmRotate: "G\xE9n\xE9rer une nouvelle cl\xE9",
+    revokeTitle: "R\xE9voquer la cl\xE9 API\xA0?",
+    revokeBody: "Tous les clients perdent l\u2019acc\xE8s et toutes les autorisations OAuth sont r\xE9voqu\xE9es jusqu\u2019\xE0 ce que vous g\xE9n\xE9riez ou d\xE9finissiez une nouvelle cl\xE9.",
+    confirmRevoke: "R\xE9voquer la cl\xE9",
+    replaceConfirmTitle: "Remplacer la cl\xE9 API\xA0?",
+    replaceConfirmBody: "La cl\xE9 actuelle et toutes les autorisations OAuth cr\xE9\xE9es avec elle cessent imm\xE9diatement de fonctionner.",
+    confirmReplace: "Remplacer la cl\xE9",
+    working: "Traitement\u2026",
+    diagnostics: "Diagnostics",
+    noDiagnostics: "Aucune livraison d\u2019\xE9v\xE9nement pour le moment.",
+    ok: "Termin\xE9",
+    saved: "Param\xE8tres enregistr\xE9s",
+    keyUpdated: "Cl\xE9 API mise \xE0 jour",
+    err: {
+      timeout: "Le processus du plugin n\u2019a pas r\xE9pondu \xE0 temps. Vos modifications sont conserv\xE9es\xA0; r\xE9essayez.",
+      unavailable: "Le processus de MCP Server for Orca n\u2019est pas en cours d\u2019ex\xE9cution. V\xE9rifiez que le plugin est activ\xE9.",
+      unknown_method: "Cette version du processus du plugin ne prend pas en charge le panneau de contr\xF4le.",
+      capability_denied: "Orca a refus\xE9 la demande. V\xE9rifiez les autorisations du plugin.",
+      bad_reply: "Le processus du plugin a renvoy\xE9 une r\xE9ponse inattendue.",
+      generic: "La demande a \xE9chou\xE9."
+    },
+    authNone: "Aucune authentification",
+    keyRevoked: "Cl\xE9 r\xE9voqu\xE9e",
+    enableServer: "Activer le serveur MCP",
+    pausedBody: "Les connexions, les t\xE2ches en file d\u2019attente et la livraison d\u2019\xE9v\xE9nements sont en pause. Les agents en cours continuent.",
+    tunnelAutoConnect: "Se connecte automatiquement au d\xE9marrage et r\xE9essaie apr\xE8s une d\xE9connexion.",
+    setUpTunnel: "Configurer le tunnel",
+    tunnelSettings: "Param\xE8tres du tunnel",
+    finish3OAuth: "S\xE9lectionnez \xAB\xA0OAuth\xA0\xBB et saisissez la cl\xE9 API Orca dans un navigateur sur cet ordinateur.",
+    accessLimit: "Limite d\u2019acc\xE8s",
+    authMode: "Authentification ChatGPT",
+    authOAuth: "OAuth (exp\xE9rimental)",
+    authOAuthHelp: "Autorisez l\u2019acc\xE8s dans un navigateur sur cet ordinateur avec la cl\xE9 API Orca.",
+    authNoneHelp: "Le tunnel s\u2019authentifie aupr\xE8s d\u2019Orca. Les utilisateurs partagent les autorisations enregistr\xE9es.",
+    oauthLocalOnly: "L\u2019autorisation par navigateur doit se faire sur cet ordinateur.",
+    needServerKey: "D\xE9marrez d\u2019abord le serveur et g\xE9n\xE9rez une cl\xE9 API.",
+    setUpKey: "Configurer la cl\xE9",
+    queueHelp: "Les t\xE2ches suppl\xE9mentaires attendent leur tour. Chaque espace de travail ex\xE9cute une t\xE2che \xE0 la fois.",
+    openAiKeyElsewhere: "Saisissez les cl\xE9s OpenAI dans les param\xE8tres du tunnel ChatGPT.",
+    activeJobs: { one: "{n} t\xE2che active", other: "{n} t\xE2ches actives", many: "{n} t\xE2ches actives" },
+    pendingApprovals: {
+      one: "{n} approbation en attente",
+      other: "{n} approbations en attente",
+      many: "{n} approbations en attente"
+    },
+    selfTestOk: {
+      one: "Le serveur local fonctionne. {n} outil est disponible avec les autorisations actuelles.",
+      other: "Le serveur local fonctionne. {n} outils sont disponibles avec les autorisations actuelles.",
+      many: "Le serveur local fonctionne. {n} outils sont disponibles avec les autorisations actuelles."
+    }
+  },
+  auth: {
+    title: "Autoriser MCP Server for Orca",
+    heading: "Se connecter \xE0 MCP Server for Orca",
+    returnTo: "Retourner vers {client}",
+    allowAccess: "Autoriser l\u2019acc\xE8s pendant 30 jours \xE0 {scopes} sur les h\xF4tes et projets configur\xE9s dans Orca.",
+    keyLabel: "Cl\xE9 API Orca",
+    button: "Autoriser la connexion"
+  }
+};
+var fr_default2 = catalog7;
+
+// src/i18n/locales/de.ts
+var catalog8 = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "MCP Server for Orca wird geladen\u2026",
+    loadFailed: "Worker f\xFCr MCP Server for Orca nicht erreichbar",
+    online: "L\xE4uft",
+    offline: "Gestoppt",
+    unsaved: "Ungespeicherte \xC4nderungen",
+    keyActive: "Aktiv",
+    keyMissing: "Nicht festgelegt",
+    refresh: "Aktualisieren",
+    refreshing: "Wird aktualisiert\u2026",
+    test: "Lokalen Selbsttest starten",
+    testing: "Wird getestet\u2026",
+    retry: "Server neu starten",
+    restarting: "Wird neu gestartet\u2026",
+    copied: "Kopiert",
+    copying: "Wird kopiert\u2026",
+    // Tunnel
+    tunnelTitle: "ChatGPT-Tunnel",
+    tunnelDesc: "Keine \xF6ffentliche URL und kein VPN n\xF6tig.",
+    tunnelOff: "Aus",
+    tunnelDownloading: "Runtime wird geladen",
+    tunnelStarting: "Wird gestartet",
+    tunnelReady: "Verbunden",
+    tunnelError: "Erfordert Aufmerksamkeit",
+    openTunnels: "ID abrufen",
+    tunnelId: "Tunnel-ID",
+    tunnelIdError: "F\xFCge die vollst\xE4ndige ID aus OpenAI Tunnels ein.",
+    step2Body: "W\xE4hle \u201ERestricted\u201C mit \u201ETunnels\u201C auf \u201ERead\u201C und \u201EUse\u201C. Wird in Orca Secrets gespeichert, bis du ihn vergisst.",
+    openKeys: "Schl\xFCssel abrufen",
+    runtimeKey: "OpenAI-API-Schl\xFCssel",
+    runtimeKeyError: "F\xFCge einen OpenAI-API-Schl\xFCssel ein, der mit sk- beginnt.",
+    runtimeKeyAdmin: "Admin-Schl\xFCssel werden nicht akzeptiert. Verwende einen normalen Projektschl\xFCssel.",
+    runtimeKeyReuse: "Leer lassen, um es erneut mit dem aktuellen Schl\xFCssel zu versuchen.",
+    step3Body: "Orca l\xE4dt die OpenAI-Runtime herunter und pr\xFCft sie. Alle Tunnel-Nutzer teilen sich diese Zugriffsstufe.",
+    connect: "Tunnel verbinden",
+    connecting: "Wird verbunden\u2026",
+    retryTunnel: "Erneut versuchen",
+    downloadingBody: "Offizielle OpenAI-Tunnel-Runtime wird heruntergeladen und gepr\xFCft\u2026",
+    startingBody: "Tunnel-Runtime wird gestartet\u2026",
+    finishTitle: "In ChatGPT abschlie\xDFen",
+    finish1: "\xD6ffne \u201EPlugins\u201C und w\xE4hle \u201EAdd custom MCP server\u201C.",
+    finish2: "W\xE4hle \u201ETunnel\u201C als Verbindung und f\xFCge dieselbe Tunnel-ID ein.",
+    finish3: "W\xE4hle \u201ENo authentication\u201C. Der Tunnel authentifiziert sich bei Orca.",
+    finishNote: "Alle, die diesen Tunnel nutzen k\xF6nnen, teilen sich den Zugriff gem\xE4\xDF der aktuellen Orca-Richtlinie:",
+    copyId: "ID kopieren",
+    disconnect: "Zugangsdaten vergessen",
+    disconnecting: "Verbindung wird getrennt\u2026",
+    stopTitle: "Tunnel-Zugangsdaten vergessen?",
+    stopBody: "ChatGPT verliert den Zugriff \xFCber diesen Tunnel und Orca vergisst den Runtime-Schl\xFCssel. F\xFCr eine neue Verbindung brauchst du erneut einen Schl\xFCssel.",
+    confirmStop: "Vergessen",
+    // Other clients
+    connectTitle: "MCP-Endpunkt",
+    noEndpoints: "Mit den gespeicherten Einstellungen ist kein Endpunkt erreichbar.",
+    copyUrl: "URL kopieren",
+    kind: { local: "Dieser Computer", lan: "LAN", vpn: "VPN", internet: "Internet" },
+    networkTitle: "Netzwerk",
+    networkDesc: "Lokaler und LAN-Zugriff sind immer aktiv.",
+    port: "Port",
+    portError: "Gib eine ganze Zahl zwischen 1024 und 65535 ein.",
+    vpn: "VPN erlauben",
+    internet: "Internet erlauben",
+    internetHelp: "F\xFCr deinen eigenen HTTPS-Reverse-Proxy. F\xFCr den ChatGPT-Tunnel nicht n\xF6tig. Dieser Schalter allein erstellt weder einen Tunnel noch einen DNS-Eintrag.",
+    origin: "\xD6ffentlicher HTTPS-Origin",
+    originHelp: "Zum Beispiel https://orca.example.org, ohne /mcp.",
+    originError: "Verwende https://host oder https://host:port ohne Pfad, Query oder Zugangsdaten.",
+    originRequired: "F\xFCr Internetzugriff ist ein \xF6ffentlicher HTTPS-Origin erforderlich.",
+    proxy: "Vertrauensw\xFCrdige Proxy-IP",
+    proxyHelp: "Optional. Forwarded-Header werden nur von dieser Adresse akzeptiert. F\xFCr einen Proxy auf diesem Computer leer lassen.",
+    proxyError: "Gib eine einzelne IPv4- oder IPv6-Adresse ein.",
+    accessTitle: "Berechtigungen",
+    policy: "Zugriffsrichtlinie",
+    policyRead: "Nur Lesen",
+    policyReadHelp: "Hosts, Arbeitsbereiche, Sitzungen, Jobs und Ereignisse auflisten.",
+    policyDispatch: "Lesen und Ausf\xFChren",
+    policyDispatchHelp: "Clients k\xF6nnen Arbeitsbereiche \xE4ndern und Agenten starten, die Dateien bearbeiten.",
+    policyFull: "Alle Aktionen",
+    policyFullHelp: "Zus\xE4tzlich Terminaleingaben, Genehmigungsentscheidungen und destruktive Aktionen.",
+    parallelism: "Gleichzeitige Jobs pro Host",
+    save: "\xC4nderungen speichern",
+    saving: "Wird gespeichert\u2026",
+    discard: "Verwerfen",
+    fixErrors: "Korrigiere zum Speichern die markierten Felder.",
+    staleTitle: "Einstellungen anderswo ge\xE4ndert",
+    staleBody: "Die gespeicherte Konfiguration wurde ge\xE4ndert, nachdem du mit dem Bearbeiten begonnen hast. Behalte deine \xC4nderungen zum \xDCberschreiben oder lade die gespeicherten Werte.",
+    keepMine: "Meine \xC4nderungen behalten",
+    loadSaved: "Gespeicherte Werte laden",
+    cancel: "Abbrechen",
+    keyTitle: "Orca-API-Schl\xFCssel",
+    keyDesc: "Verwende diesen Schl\xFCssel als Bearer-Token f\xFCr den MCP-Endpunkt oben. Orca speichert ihn in Secrets.",
+    copyKey: "API-Schl\xFCssel kopieren",
+    rotate: "Neuen Schl\xFCssel generieren",
+    revoke: "Widerrufen",
+    replaceTitle: "Eigenen Schl\xFCssel verwenden",
+    replaceLabel: "Ersatzschl\xFCssel",
+    replaceHelp: "Verwende mindestens 32 zuf\xE4llige Bytes, kodiert als base64url ohne Padding.",
+    replaceError: "Verwende 43\u2013128 Buchstaben, Ziffern, Bindestriche oder Unterstriche.",
+    replace: "Schl\xFCssel ersetzen",
+    rotateTitle: "Neuen API-Schl\xFCssel generieren?",
+    rotateBody: "Der aktuelle Schl\xFCssel wird sofort ung\xFCltig und jede damit erteilte OAuth-Freigabe wird widerrufen. Clients m\xFCssen aktualisiert werden.",
+    confirmRotate: "Neuen Schl\xFCssel generieren",
+    revokeTitle: "API-Schl\xFCssel widerrufen?",
+    revokeBody: "Alle Clients verlieren den Zugriff und jede OAuth-Freigabe wird widerrufen, bis du einen neuen Schl\xFCssel generierst oder festlegst.",
+    confirmRevoke: "Schl\xFCssel widerrufen",
+    replaceConfirmTitle: "API-Schl\xFCssel ersetzen?",
+    replaceConfirmBody: "Der aktuelle Schl\xFCssel und jede damit erteilte OAuth-Freigabe werden sofort ung\xFCltig.",
+    confirmReplace: "Schl\xFCssel ersetzen",
+    working: "Wird ausgef\xFChrt\u2026",
+    diagnostics: "Diagnose",
+    noDiagnostics: "Noch keine Ereigniszustellungen.",
+    ok: "Fertig",
+    saved: "Einstellungen gespeichert",
+    keyUpdated: "API-Schl\xFCssel aktualisiert",
+    err: {
+      timeout: "Der Worker hat nicht rechtzeitig geantwortet. Deine \xC4nderungen bleiben erhalten; versuche es erneut.",
+      unavailable: "Der Worker von MCP Server for Orca l\xE4uft nicht. Pr\xFCfe, ob das Plugin aktiviert ist.",
+      unknown_method: "Diese Version des Workers unterst\xFCtzt das Bedienfeld nicht.",
+      capability_denied: "Orca hat die Anfrage abgelehnt. Pr\xFCfe die Plugin-Berechtigungen.",
+      bad_reply: "Der Worker hat eine unerwartete Antwort gesendet.",
+      generic: "Die Anfrage ist fehlgeschlagen."
+    },
+    authNone: "Keine Authentifizierung",
+    keyRevoked: "Schl\xFCssel widerrufen",
+    enableServer: "MCP-Server aktivieren",
+    pausedBody: "Verbindungen, wartende Jobs und Ereigniszustellungen sind pausiert. Laufende Agenten arbeiten weiter.",
+    tunnelAutoConnect: "Verbindet beim Start automatisch und versucht es nach einer Trennung erneut.",
+    setUpTunnel: "Tunnel einrichten",
+    tunnelSettings: "Tunnel-Einstellungen",
+    finish3OAuth: "W\xE4hle \u201EOAuth\u201C und gib den Orca-API-Schl\xFCssel im Browser auf diesem Computer ein.",
+    accessLimit: "Zugriffslimit",
+    authMode: "ChatGPT-Authentifizierung",
+    authOAuth: "OAuth (experimentell)",
+    authOAuthHelp: "Mit dem Orca-API-Schl\xFCssel im Browser auf diesem Computer autorisieren.",
+    authNoneHelp: "Der Tunnel authentifiziert sich bei Orca. Nutzer teilen sich die gespeicherten Berechtigungen.",
+    oauthLocalOnly: "Die Browser-Autorisierung muss auf diesem Computer erfolgen.",
+    needServerKey: "Starte zuerst den Server und generiere einen API-Schl\xFCssel.",
+    setUpKey: "Schl\xFCssel einrichten",
+    queueHelp: "Weitere Jobs warten in der Warteschlange. Pro Arbeitsbereich l\xE4uft nur ein Job gleichzeitig.",
+    openAiKeyElsewhere: "Gib OpenAI-Schl\xFCssel in den ChatGPT-Tunnel-Einstellungen ein.",
+    activeJobs: { one: "{n} aktiver Job", other: "{n} aktive Jobs" },
+    pendingApprovals: { one: "{n} ausstehende Genehmigung", other: "{n} ausstehende Genehmigungen" },
+    selfTestOk: {
+      one: "Der lokale Server funktioniert. Mit den aktuellen Berechtigungen ist {n} Tool verf\xFCgbar.",
+      other: "Der lokale Server funktioniert. Mit den aktuellen Berechtigungen sind {n} Tools verf\xFCgbar."
+    }
+  },
+  auth: {
+    title: "MCP Server for Orca autorisieren",
+    heading: "Mit MCP Server for Orca verbinden",
+    returnTo: "Zur\xFCck zu {client}",
+    allowAccess: "Zugriff f\xFCr 30 Tage auf {scopes} f\xFCr die in Orca konfigurierten Hosts und Projekte erlauben.",
+    keyLabel: "Orca-API-Schl\xFCssel",
+    button: "Verbindung autorisieren"
+  }
+};
+var de_default2 = catalog8;
+
+// src/i18n/locales/pt.ts
+var catalog9 = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "Carregando MCP Server for Orca\u2026",
+    loadFailed: "N\xE3o foi poss\xEDvel acessar o processo do MCP Server for Orca",
+    online: "Em execu\xE7\xE3o",
+    offline: "Parado",
+    unsaved: "Altera\xE7\xF5es n\xE3o salvas",
+    keyActive: "Ativa",
+    keyMissing: "N\xE3o definida",
+    refresh: "Atualizar",
+    refreshing: "Atualizando\u2026",
+    test: "Executar autoteste local",
+    testing: "Testando\u2026",
+    retry: "Reiniciar servidor",
+    restarting: "Reiniciando\u2026",
+    copied: "Copiado",
+    copying: "Copiando\u2026",
+    // Tunnel
+    tunnelTitle: "T\xFAnel do ChatGPT",
+    tunnelDesc: "N\xE3o precisa de URL p\xFAblica nem VPN.",
+    tunnelOff: "Desativado",
+    tunnelDownloading: "Baixando runtime",
+    tunnelStarting: "Iniciando",
+    tunnelReady: "Conectado",
+    tunnelError: "Precisa de aten\xE7\xE3o",
+    openTunnels: "Obter ID",
+    tunnelId: "ID do t\xFAnel",
+    tunnelIdError: "Cole o ID completo do OpenAI Tunnels.",
+    step2Body: "Escolha \u201CRestricted\u201D com \u201CRead\u201D e \u201CUse\u201D em \u201CTunnels\u201D. Salva nos Segredos do Orca at\xE9 ser esquecida.",
+    openKeys: "Obter chave",
+    runtimeKey: "Chave de API da OpenAI",
+    runtimeKeyError: "Cole uma chave de API da OpenAI que comece com sk-.",
+    runtimeKeyAdmin: "Chaves de administrador n\xE3o s\xE3o aceitas. Use uma chave de projeto padr\xE3o.",
+    runtimeKeyReuse: "Deixe em branco para tentar novamente com a chave j\xE1 em uso.",
+    step3Body: "O Orca baixa e verifica o runtime da OpenAI. Todos os usu\xE1rios do t\xFAnel compartilham este n\xEDvel de acesso.",
+    connect: "Conectar t\xFAnel",
+    connecting: "Conectando\u2026",
+    retryTunnel: "Tentar novamente",
+    downloadingBody: "Baixando e verificando o runtime oficial do t\xFAnel da OpenAI\u2026",
+    startingBody: "Iniciando o runtime do t\xFAnel\u2026",
+    finishTitle: "Conclua no ChatGPT",
+    finish1: "Abra \u201CPlugins\u201D e escolha \u201CAdd custom MCP server\u201D.",
+    finish2: "Escolha \u201CTunnel\u201D como conex\xE3o e cole o mesmo ID do t\xFAnel.",
+    finish3: "Selecione \u201CNo authentication\u201D. O t\xFAnel se autentica no Orca.",
+    finishNote: "Quem puder usar este t\xFAnel compartilha o acesso com a pol\xEDtica atual do Orca:",
+    copyId: "Copiar ID",
+    disconnect: "Esquecer credenciais",
+    disconnecting: "Desconectando\u2026",
+    stopTitle: "Esquecer credenciais do t\xFAnel?",
+    stopBody: "O ChatGPT perde o acesso por este t\xFAnel e o Orca esquece a chave do runtime. Voc\xEA precisar\xE1 de uma chave para conectar novamente.",
+    confirmStop: "Esquecer",
+    // Other clients
+    connectTitle: "Endpoint MCP",
+    noEndpoints: "Nenhum endpoint est\xE1 acess\xEDvel com as configura\xE7\xF5es salvas.",
+    copyUrl: "Copiar URL",
+    kind: { local: "Este computador", lan: "LAN", vpn: "VPN", internet: "Internet" },
+    networkTitle: "Rede",
+    networkDesc: "O acesso local e pela LAN est\xE1 sempre ativado.",
+    port: "Porta",
+    portError: "Digite um n\xFAmero inteiro de 1024 a 65535.",
+    vpn: "Permitir VPN",
+    internet: "Permitir Internet",
+    internetHelp: "Para o seu pr\xF3prio proxy reverso HTTPS. N\xE3o \xE9 necess\xE1rio para o t\xFAnel do ChatGPT. Esta op\xE7\xE3o sozinha n\xE3o cria um t\xFAnel nem um registro DNS.",
+    origin: "Origem HTTPS p\xFAblica",
+    originHelp: "Por exemplo, https://orca.example.org, sem /mcp.",
+    originError: "Use https://host ou https://host:port sem caminho, consulta ou credenciais.",
+    originRequired: "O acesso pela Internet exige uma origem HTTPS p\xFAblica.",
+    proxy: "IP do proxy confi\xE1vel",
+    proxyHelp: "Opcional. Cabe\xE7alhos encaminhados s\xE3o aceitos apenas deste endere\xE7o. Deixe em branco para um proxy neste computador.",
+    proxyError: "Digite um \xFAnico endere\xE7o IPv4 ou IPv6.",
+    accessTitle: "Permiss\xF5es",
+    policy: "Pol\xEDtica de acesso",
+    policyRead: "Somente leitura",
+    policyReadHelp: "Listar hosts, espa\xE7os de trabalho, sess\xF5es, tarefas e eventos.",
+    policyDispatch: "Leitura e execu\xE7\xE3o",
+    policyDispatchHelp: "Clientes podem alterar espa\xE7os de trabalho e executar agentes que editam arquivos.",
+    policyFull: "Todas as opera\xE7\xF5es",
+    policyFullHelp: "Tamb\xE9m inclui entrada no terminal, decis\xF5es de aprova\xE7\xE3o e a\xE7\xF5es destrutivas.",
+    parallelism: "Tarefas simult\xE2neas por host",
+    save: "Salvar altera\xE7\xF5es",
+    saving: "Salvando\u2026",
+    discard: "Descartar",
+    fixErrors: "Corrija os campos destacados para salvar.",
+    staleTitle: "Configura\xE7\xF5es alteradas em outro lugar",
+    staleBody: "A configura\xE7\xE3o salva mudou depois que voc\xEA come\xE7ou a editar. Mantenha suas altera\xE7\xF5es para sobrescrev\xEA-la ou carregue os valores salvos.",
+    keepMine: "Manter minhas altera\xE7\xF5es",
+    loadSaved: "Carregar valores salvos",
+    cancel: "Cancelar",
+    keyTitle: "Chave de API do Orca",
+    keyDesc: "Use esta chave como token Bearer para o endpoint MCP acima. O Orca a armazena em Segredos.",
+    copyKey: "Copiar chave de API",
+    rotate: "Gerar nova chave",
+    revoke: "Revogar",
+    replaceTitle: "Usar sua pr\xF3pria chave",
+    replaceLabel: "Nova chave",
+    replaceHelp: "Use 32 bytes aleat\xF3rios ou mais codificados em base64url sem preenchimento.",
+    replaceError: "Use 43\u2013128 letras, d\xEDgitos, hifens ou sublinhados.",
+    replace: "Substituir chave",
+    rotateTitle: "Gerar uma nova chave de API?",
+    rotateBody: "A chave atual para de funcionar imediatamente e todas as concess\xF5es OAuth criadas com ela s\xE3o revogadas. Os clientes precisar\xE3o ser atualizados.",
+    confirmRotate: "Gerar nova chave",
+    revokeTitle: "Revogar a chave de API?",
+    revokeBody: "Todos os clientes perdem o acesso e todas as concess\xF5es OAuth s\xE3o revogadas at\xE9 que voc\xEA gere ou defina uma nova chave.",
+    confirmRevoke: "Revogar chave",
+    replaceConfirmTitle: "Substituir a chave de API?",
+    replaceConfirmBody: "A chave atual e todas as concess\xF5es OAuth criadas com ela param de funcionar imediatamente.",
+    confirmReplace: "Substituir chave",
+    working: "Processando\u2026",
+    diagnostics: "Diagn\xF3sticos",
+    noDiagnostics: "Nenhuma entrega de evento ainda.",
+    ok: "Conclu\xEDdo",
+    saved: "Configura\xE7\xF5es salvas",
+    keyUpdated: "Chave de API atualizada",
+    err: {
+      timeout: "O processo do plugin n\xE3o respondeu a tempo. Suas altera\xE7\xF5es foram mantidas; tente novamente.",
+      unavailable: "O processo do MCP Server for Orca n\xE3o est\xE1 em execu\xE7\xE3o. Verifique se o plugin est\xE1 ativado.",
+      unknown_method: "Esta vers\xE3o do processo do plugin n\xE3o \xE9 compat\xEDvel com o painel de controle.",
+      capability_denied: "O Orca negou a solicita\xE7\xE3o. Verifique as permiss\xF5es do plugin.",
+      bad_reply: "O processo do plugin enviou uma resposta inesperada.",
+      generic: "Falha na solicita\xE7\xE3o."
+    },
+    authNone: "Sem autentica\xE7\xE3o",
+    keyRevoked: "Chave revogada",
+    enableServer: "Ativar servidor MCP",
+    pausedBody: "Conex\xF5es, tarefas na fila e entrega de eventos est\xE3o pausadas. Os agentes em execu\xE7\xE3o continuam.",
+    tunnelAutoConnect: "Conecta automaticamente ao iniciar e tenta novamente ap\xF3s desconectar.",
+    setUpTunnel: "Configurar t\xFAnel",
+    tunnelSettings: "Configura\xE7\xF5es do t\xFAnel",
+    finish3OAuth: "Selecione \u201COAuth\u201D e digite a chave de API do Orca em um navegador neste computador.",
+    accessLimit: "Limite de acesso",
+    authMode: "Autentica\xE7\xE3o do ChatGPT",
+    authOAuth: "OAuth (experimental)",
+    authOAuthHelp: "Autorize em um navegador neste computador usando a chave de API do Orca.",
+    authNoneHelp: "O t\xFAnel se autentica no Orca. Os usu\xE1rios compartilham as permiss\xF5es salvas.",
+    oauthLocalOnly: "A autoriza\xE7\xE3o no navegador deve acontecer neste computador.",
+    needServerKey: "Inicie o servidor e gere uma chave de API primeiro.",
+    setUpKey: "Configurar chave",
+    queueHelp: "Tarefas extras aguardam na fila. Cada espa\xE7o de trabalho executa uma tarefa por vez.",
+    openAiKeyElsewhere: "Digite as chaves da OpenAI nas configura\xE7\xF5es do t\xFAnel do ChatGPT.",
+    activeJobs: { one: "{n} tarefa ativa", other: "{n} tarefas ativas", many: "{n} tarefas ativas" },
+    pendingApprovals: {
+      one: "{n} aprova\xE7\xE3o pendente",
+      other: "{n} aprova\xE7\xF5es pendentes",
+      many: "{n} aprova\xE7\xF5es pendentes"
+    },
+    selfTestOk: {
+      one: "O servidor local est\xE1 funcionando. {n} ferramenta dispon\xEDvel com as permiss\xF5es atuais.",
+      other: "O servidor local est\xE1 funcionando. {n} ferramentas dispon\xEDveis com as permiss\xF5es atuais.",
+      many: "O servidor local est\xE1 funcionando. {n} ferramentas dispon\xEDveis com as permiss\xF5es atuais."
+    }
+  },
+  auth: {
+    title: "Autorizar MCP Server for Orca",
+    heading: "Conectar ao MCP Server for Orca",
+    returnTo: "Voltar para {client}",
+    allowAccess: "Permitir acesso por 30 dias a {scopes} nos hosts e projetos configurados no Orca.",
+    keyLabel: "Chave de API do Orca",
+    button: "Autorizar conex\xE3o"
+  }
+};
+var pt_default2 = catalog9;
+
+// src/i18n/locales/ru.ts
+var catalog10 = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 MCP Server for Orca\u2026",
+    loadFailed: "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u044C\u0441\u044F \u043A \u0432\u043E\u0440\u043A\u0435\u0440\u0443 MCP Server for Orca",
+    online: "\u0420\u0430\u0431\u043E\u0442\u0430\u0435\u0442",
+    offline: "\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D",
+    unsaved: "\u041D\u0435\u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F",
+    keyActive: "\u0410\u043A\u0442\u0438\u0432\u0435\u043D",
+    keyMissing: "\u041D\u0435 \u0437\u0430\u0434\u0430\u043D",
+    refresh: "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C",
+    refreshing: "\u041E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435\u2026",
+    test: "\u0417\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u0443\u044E \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0443",
+    testing: "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430\u2026",
+    retry: "\u041F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0441\u0435\u0440\u0432\u0435\u0440",
+    restarting: "\u041F\u0435\u0440\u0435\u0437\u0430\u043F\u0443\u0441\u043A\u2026",
+    copied: "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E",
+    copying: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435\u2026",
+    // Tunnel
+    tunnelTitle: "\u0422\u0443\u043D\u043D\u0435\u043B\u044C ChatGPT",
+    tunnelDesc: "\u041F\u0443\u0431\u043B\u0438\u0447\u043D\u044B\u0439 URL \u0438 VPN \u043D\u0435 \u0442\u0440\u0435\u0431\u0443\u044E\u0442\u0441\u044F.",
+    tunnelOff: "\u041E\u0442\u043A\u043B\u044E\u0447\u0451\u043D",
+    tunnelDownloading: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0441\u0440\u0435\u0434\u044B",
+    tunnelStarting: "\u0417\u0430\u043F\u0443\u0441\u043A",
+    tunnelReady: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0451\u043D",
+    tunnelError: "\u0422\u0440\u0435\u0431\u0443\u0435\u0442 \u0432\u043D\u0438\u043C\u0430\u043D\u0438\u044F",
+    openTunnels: "\u041F\u043E\u043B\u0443\u0447\u0438\u0442\u044C ID",
+    tunnelId: "ID \u0442\u0443\u043D\u043D\u0435\u043B\u044F",
+    tunnelIdError: "\u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043F\u043E\u043B\u043D\u044B\u0439 ID \u0438\u0437 OpenAI Tunnels.",
+    step2Body: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \xABRestricted\xBB \u0441 \u043F\u0440\u0430\u0432\u0430\u043C\u0438 \xABRead\xBB \u0438 \xABUse\xBB \u0434\u043B\u044F \xABTunnels\xBB. \u0425\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u0432 \u0421\u0435\u043A\u0440\u0435\u0442\u0430\u0445 Orca, \u043F\u043E\u043A\u0430 \u043D\u0435 \u0431\u0443\u0434\u0435\u0442 \u0437\u0430\u0431\u044B\u0442.",
+    openKeys: "\u041F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u043A\u043B\u044E\u0447",
+    runtimeKey: "API-\u043A\u043B\u044E\u0447 OpenAI",
+    runtimeKeyError: "\u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 API-\u043A\u043B\u044E\u0447 OpenAI, \u043D\u0430\u0447\u0438\u043D\u0430\u044E\u0449\u0438\u0439\u0441\u044F \u0441 sk-.",
+    runtimeKeyAdmin: "\u041A\u043B\u044E\u0447\u0438 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u0430 \u043D\u0435 \u043F\u0440\u0438\u043D\u0438\u043C\u0430\u044E\u0442\u0441\u044F. \u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 \u043E\u0431\u044B\u0447\u043D\u044B\u0439 \u043A\u043B\u044E\u0447 \u043F\u0440\u043E\u0435\u043A\u0442\u0430.",
+    runtimeKeyReuse: "\u041E\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043F\u0443\u0441\u0442\u044B\u043C, \u0447\u0442\u043E\u0431\u044B \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C \u043F\u043E\u043F\u044B\u0442\u043A\u0443 \u0441 \u0443\u0436\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u043C\u044B\u043C \u043A\u043B\u044E\u0447\u043E\u043C.",
+    step3Body: "Orca \u0441\u043A\u0430\u0447\u0430\u0435\u0442 \u0438 \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442 \u0441\u0440\u0435\u0434\u0443 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F OpenAI. \u0412\u0441\u0435 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438 \u0442\u0443\u043D\u043D\u0435\u043B\u044F \u043F\u043E\u043B\u0443\u0447\u0430\u044E\u0442 \u044D\u0442\u043E\u0442 \u0443\u0440\u043E\u0432\u0435\u043D\u044C \u0434\u043E\u0441\u0442\u0443\u043F\u0430.",
+    connect: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0442\u0443\u043D\u043D\u0435\u043B\u044C",
+    connecting: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435\u2026",
+    retryTunnel: "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C",
+    downloadingBody: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0438 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043E\u0444\u0438\u0446\u0438\u0430\u043B\u044C\u043D\u043E\u0439 \u0441\u0440\u0435\u0434\u044B \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F \u0442\u0443\u043D\u043D\u0435\u043B\u044F OpenAI\u2026",
+    startingBody: "\u0417\u0430\u043F\u0443\u0441\u043A \u0441\u0440\u0435\u0434\u044B \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F \u0442\u0443\u043D\u043D\u0435\u043B\u044F\u2026",
+    finishTitle: "\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0443 \u0432 ChatGPT",
+    finish1: "\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \xABPlugins\xBB \u0438 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \xABAdd custom MCP server\xBB.",
+    finish2: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \xABTunnel\xBB \u043A\u0430\u043A \u0441\u043F\u043E\u0441\u043E\u0431 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u0438 \u0432\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u0442\u043E\u0442 \u0436\u0435 ID \u0442\u0443\u043D\u043D\u0435\u043B\u044F.",
+    finish3: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \xABNo authentication\xBB. \u0422\u0443\u043D\u043D\u0435\u043B\u044C \u0441\u0430\u043C \u043F\u0440\u043E\u0445\u043E\u0434\u0438\u0442 \u0430\u0443\u0442\u0435\u043D\u0442\u0438\u0444\u0438\u043A\u0430\u0446\u0438\u044E \u0432 Orca.",
+    finishNote: "\u0412\u0441\u0435, \u0443 \u043A\u043E\u0433\u043E \u0435\u0441\u0442\u044C \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u044D\u0442\u043E\u043C\u0443 \u0442\u0443\u043D\u043D\u0435\u043B\u044E, \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442 \u0441 \u0442\u0435\u043A\u0443\u0449\u0435\u0439 \u043F\u043E\u043B\u0438\u0442\u0438\u043A\u043E\u0439 Orca:",
+    copyId: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C ID",
+    disconnect: "\u0417\u0430\u0431\u044B\u0442\u044C \u0443\u0447\u0451\u0442\u043D\u044B\u0435 \u0434\u0430\u043D\u043D\u044B\u0435",
+    disconnecting: "\u041E\u0442\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435\u2026",
+    stopTitle: "\u0417\u0430\u0431\u044B\u0442\u044C \u0443\u0447\u0451\u0442\u043D\u044B\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0442\u0443\u043D\u043D\u0435\u043B\u044F?",
+    stopBody: "ChatGPT \u043F\u043E\u0442\u0435\u0440\u044F\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F \u0447\u0435\u0440\u0435\u0437 \u044D\u0442\u043E\u0442 \u0442\u0443\u043D\u043D\u0435\u043B\u044C, \u0430 Orca \u0437\u0430\u0431\u0443\u0434\u0435\u0442 \u043A\u043B\u044E\u0447 \u0441\u0440\u0435\u0434\u044B \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F. \u0414\u043B\u044F \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E\u0433\u043E \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u0441\u043D\u043E\u0432\u0430 \u043F\u043E\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F \u043A\u043B\u044E\u0447.",
+    confirmStop: "\u0417\u0430\u0431\u044B\u0442\u044C",
+    // Other clients
+    connectTitle: "\u041A\u043E\u043D\u0435\u0447\u043D\u0430\u044F \u0442\u043E\u0447\u043A\u0430 MCP",
+    noEndpoints: "\u0421 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u043C\u0438 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u043C\u0438 \u043D\u0435\u0442 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0445 \u043A\u043E\u043D\u0435\u0447\u043D\u044B\u0445 \u0442\u043E\u0447\u0435\u043A.",
+    copyUrl: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C URL",
+    kind: { local: "\u042D\u0442\u043E\u0442 \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440", lan: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u0430\u044F \u0441\u0435\u0442\u044C", vpn: "VPN", internet: "\u0418\u043D\u0442\u0435\u0440\u043D\u0435\u0442" },
+    networkTitle: "\u0421\u0435\u0442\u044C",
+    networkDesc: "\u0414\u043E\u0441\u0442\u0443\u043F \u0441 \u044D\u0442\u043E\u0433\u043E \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0430 \u0438 \u0438\u0437 \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u043E\u0439 \u0441\u0435\u0442\u0438 \u0432\u0441\u0435\u0433\u0434\u0430 \u0432\u043A\u043B\u044E\u0447\u0451\u043D.",
+    port: "\u041F\u043E\u0440\u0442",
+    portError: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0446\u0435\u043B\u043E\u0435 \u0447\u0438\u0441\u043B\u043E \u043E\u0442 1024 \u0434\u043E 65535.",
+    vpn: "\u0420\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C VPN",
+    internet: "\u0420\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C \u0418\u043D\u0442\u0435\u0440\u043D\u0435\u0442",
+    internetHelp: "\u0414\u043B\u044F \u0432\u0430\u0448\u0435\u0433\u043E \u0441\u043E\u0431\u0441\u0442\u0432\u0435\u043D\u043D\u043E\u0433\u043E \u043E\u0431\u0440\u0430\u0442\u043D\u043E\u0433\u043E HTTPS-\u043F\u0440\u043E\u043A\u0441\u0438. \u0414\u043B\u044F \u0442\u0443\u043D\u043D\u0435\u043B\u044F ChatGPT \u043D\u0435 \u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F. \u0421\u0430\u043C \u043F\u043E \u0441\u0435\u0431\u0435 \u044D\u0442\u043E\u0442 \u043F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0430\u0442\u0435\u043B\u044C \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u0451\u0442 \u0442\u0443\u043D\u043D\u0435\u043B\u044C \u0438 \u043D\u0435 \u0434\u043E\u0431\u0430\u0432\u043B\u044F\u0435\u0442 \u0437\u0430\u043F\u0438\u0441\u044C DNS.",
+    origin: "\u041F\u0443\u0431\u043B\u0438\u0447\u043D\u044B\u0439 HTTPS-\u0430\u0434\u0440\u0435\u0441",
+    originHelp: "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440, https://orca.example.org, \u0431\u0435\u0437 /mcp.",
+    originError: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 https://host \u0438\u043B\u0438 https://host:port \u0431\u0435\u0437 \u043F\u0443\u0442\u0438, \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u043E\u0432 \u0437\u0430\u043F\u0440\u043E\u0441\u0430 \u0438 \u0443\u0447\u0451\u0442\u043D\u044B\u0445 \u0434\u0430\u043D\u043D\u044B\u0445.",
+    originRequired: "\u0414\u043B\u044F \u0434\u043E\u0441\u0442\u0443\u043F\u0430 \u0438\u0437 \u0418\u043D\u0442\u0435\u0440\u043D\u0435\u0442\u0430 \u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F \u043F\u0443\u0431\u043B\u0438\u0447\u043D\u044B\u0439 HTTPS-\u0430\u0434\u0440\u0435\u0441.",
+    proxy: "IP \u0434\u043E\u0432\u0435\u0440\u0435\u043D\u043D\u043E\u0433\u043E \u043F\u0440\u043E\u043A\u0441\u0438",
+    proxyHelp: "\u041D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E. \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0438 Forwarded \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0441 \u044D\u0442\u043E\u0433\u043E \u0430\u0434\u0440\u0435\u0441\u0430. \u041E\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043F\u0443\u0441\u0442\u044B\u043C, \u0435\u0441\u043B\u0438 \u043F\u0440\u043E\u043A\u0441\u0438 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043D\u0430 \u044D\u0442\u043E\u043C \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0435.",
+    proxyError: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043E\u0434\u0438\u043D IPv4- \u0438\u043B\u0438 IPv6-\u0430\u0434\u0440\u0435\u0441.",
+    accessTitle: "\u0420\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F",
+    policy: "\u041F\u043E\u043B\u0438\u0442\u0438\u043A\u0430 \u0434\u043E\u0441\u0442\u0443\u043F\u0430",
+    policyRead: "\u0422\u043E\u043B\u044C\u043A\u043E \u0447\u0442\u0435\u043D\u0438\u0435",
+    policyReadHelp: "\u041F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u0432, \u0440\u0430\u0431\u043E\u0447\u0438\u0445 \u043F\u0440\u043E\u0441\u0442\u0440\u0430\u043D\u0441\u0442\u0432, \u0441\u0435\u0441\u0441\u0438\u0439, \u0437\u0430\u0434\u0430\u0447 \u0438 \u0441\u043E\u0431\u044B\u0442\u0438\u0439.",
+    policyDispatch: "\u0427\u0442\u0435\u043D\u0438\u0435 \u0438 \u0437\u0430\u043F\u0443\u0441\u043A",
+    policyDispatchHelp: "\u041A\u043B\u0438\u0435\u043D\u0442\u044B \u043C\u043E\u0433\u0443\u0442 \u0438\u0437\u043C\u0435\u043D\u044F\u0442\u044C \u0440\u0430\u0431\u043E\u0447\u0438\u0435 \u043F\u0440\u043E\u0441\u0442\u0440\u0430\u043D\u0441\u0442\u0432\u0430 \u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0442\u044C \u0430\u0433\u0435\u043D\u0442\u043E\u0432, \u0440\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u0443\u044E\u0449\u0438\u0445 \u0444\u0430\u0439\u043B\u044B.",
+    policyFull: "\u0412\u0441\u0435 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438",
+    policyFullHelp: "\u0422\u0430\u043A\u0436\u0435 \u0432\u0432\u043E\u0434 \u0432 \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B, \u0440\u0435\u0448\u0435\u043D\u0438\u044F \u043F\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F\u043C \u0438 \u0440\u0430\u0437\u0440\u0443\u0448\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044F.",
+    parallelism: "\u041E\u0434\u043D\u043E\u0432\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u0445 \u0437\u0430\u0434\u0430\u0447 \u043D\u0430 \u0441\u0435\u0440\u0432\u0435\u0440",
+    save: "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F",
+    saving: "\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435\u2026",
+    discard: "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F",
+    fixErrors: "\u0418\u0441\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u043D\u044B\u0435 \u043F\u043E\u043B\u044F, \u0447\u0442\u043E\u0431\u044B \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C.",
+    staleTitle: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u044B \u0432 \u0434\u0440\u0443\u0433\u043E\u043C \u043C\u0435\u0441\u0442\u0435",
+    staleBody: "\u0421\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u0430\u044F \u043A\u043E\u043D\u0444\u0438\u0433\u0443\u0440\u0430\u0446\u0438\u044F \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C \u043F\u043E\u0441\u043B\u0435 \u0442\u043E\u0433\u043E, \u043A\u0430\u043A \u0432\u044B \u043D\u0430\u0447\u0430\u043B\u0438 \u0440\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435. \u041E\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u0441\u0432\u043E\u0438 \u043F\u0440\u0430\u0432\u043A\u0438, \u0447\u0442\u043E\u0431\u044B \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0438\u0445 \u043F\u043E\u0432\u0435\u0440\u0445 \u043D\u0435\u0451, \u0438\u043B\u0438 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044F.",
+    keepMine: "\u041E\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u043C\u043E\u0438 \u043F\u0440\u0430\u0432\u043A\u0438",
+    loadSaved: "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0435",
+    cancel: "\u041E\u0442\u043C\u0435\u043D\u0430",
+    keyTitle: "API-\u043A\u043B\u044E\u0447 Orca",
+    keyDesc: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 \u044D\u0442\u043E\u0442 \u043A\u043B\u044E\u0447 \u043A\u0430\u043A Bearer-\u0442\u043E\u043A\u0435\u043D \u0434\u043B\u044F \u0443\u043A\u0430\u0437\u0430\u043D\u043D\u043E\u0439 \u0432\u044B\u0448\u0435 \u043A\u043E\u043D\u0435\u0447\u043D\u043E\u0439 \u0442\u043E\u0447\u043A\u0438 MCP. Orca \u0445\u0440\u0430\u043D\u0438\u0442 \u0435\u0433\u043E \u0432 \u0421\u0435\u043A\u0440\u0435\u0442\u0430\u0445.",
+    copyKey: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C API-\u043A\u043B\u044E\u0447",
+    rotate: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043D\u043E\u0432\u044B\u0439 \u043A\u043B\u044E\u0447",
+    revoke: "\u041E\u0442\u043E\u0437\u0432\u0430\u0442\u044C",
+    replaceTitle: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C \u0441\u0432\u043E\u0439 \u043A\u043B\u044E\u0447",
+    replaceLabel: "\u041A\u043B\u044E\u0447 \u0434\u043B\u044F \u0437\u0430\u043C\u0435\u043D\u044B",
+    replaceHelp: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 \u043D\u0435 \u043C\u0435\u043D\u0435\u0435 32 \u0441\u043B\u0443\u0447\u0430\u0439\u043D\u044B\u0445 \u0431\u0430\u0439\u0442 \u0432 \u043A\u043E\u0434\u0438\u0440\u043E\u0432\u043A\u0435 base64url \u0431\u0435\u0437 \u0437\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F.",
+    replaceError: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 \u043E\u0442 43 \u0434\u043E 128 \u0431\u0443\u043A\u0432, \u0446\u0438\u0444\u0440, \u0434\u0435\u0444\u0438\u0441\u043E\u0432 \u0438\u043B\u0438 \u0437\u043D\u0430\u043A\u043E\u0432 \u043F\u043E\u0434\u0447\u0451\u0440\u043A\u0438\u0432\u0430\u043D\u0438\u044F.",
+    replace: "\u0417\u0430\u043C\u0435\u043D\u0438\u0442\u044C \u043A\u043B\u044E\u0447",
+    rotateTitle: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043D\u043E\u0432\u044B\u0439 API-\u043A\u043B\u044E\u0447?",
+    rotateBody: "\u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u043A\u043B\u044E\u0447 \u043F\u0435\u0440\u0435\u0441\u0442\u0430\u043D\u0435\u0442 \u0440\u0430\u0431\u043E\u0442\u0430\u0442\u044C \u043D\u0435\u043C\u0435\u0434\u043B\u0435\u043D\u043D\u043E, \u0430 \u0432\u0441\u0435 \u0432\u044B\u0434\u0430\u043D\u043D\u044B\u0435 \u0441 \u043D\u0438\u043C \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F OAuth \u0431\u0443\u0434\u0443\u0442 \u043E\u0442\u043E\u0437\u0432\u0430\u043D\u044B. \u041A\u043B\u0438\u0435\u043D\u0442\u044B \u043F\u043E\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u044C.",
+    confirmRotate: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043D\u043E\u0432\u044B\u0439 \u043A\u043B\u044E\u0447",
+    revokeTitle: "\u041E\u0442\u043E\u0437\u0432\u0430\u0442\u044C API-\u043A\u043B\u044E\u0447?",
+    revokeBody: "\u0412\u0441\u0435 \u043A\u043B\u0438\u0435\u043D\u0442\u044B \u043F\u043E\u0442\u0435\u0440\u044F\u044E\u0442 \u0434\u043E\u0441\u0442\u0443\u043F, \u0430 \u0432\u0441\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F OAuth \u0431\u0443\u0434\u0443\u0442 \u043E\u0442\u043E\u0437\u0432\u0430\u043D\u044B, \u043F\u043E\u043A\u0430 \u0432\u044B \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u0434\u0438\u0442\u0435 \u0438\u043B\u0438 \u043D\u0435 \u0437\u0430\u0434\u0430\u0434\u0438\u0442\u0435 \u043D\u043E\u0432\u044B\u0439 \u043A\u043B\u044E\u0447.",
+    confirmRevoke: "\u041E\u0442\u043E\u0437\u0432\u0430\u0442\u044C \u043A\u043B\u044E\u0447",
+    replaceConfirmTitle: "\u0417\u0430\u043C\u0435\u043D\u0438\u0442\u044C API-\u043A\u043B\u044E\u0447?",
+    replaceConfirmBody: "\u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u043A\u043B\u044E\u0447 \u0438 \u0432\u0441\u0435 \u0432\u044B\u0434\u0430\u043D\u043D\u044B\u0435 \u0441 \u043D\u0438\u043C \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F OAuth \u043D\u0435\u043C\u0435\u0434\u043B\u0435\u043D\u043D\u043E \u043F\u0435\u0440\u0435\u0441\u0442\u0430\u043D\u0443\u0442 \u0440\u0430\u0431\u043E\u0442\u0430\u0442\u044C.",
+    confirmReplace: "\u0417\u0430\u043C\u0435\u043D\u0438\u0442\u044C \u043A\u043B\u044E\u0447",
+    working: "\u0412\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0435\u2026",
+    diagnostics: "\u0414\u0438\u0430\u0433\u043D\u043E\u0441\u0442\u0438\u043A\u0430",
+    noDiagnostics: "\u0421\u043E\u0431\u044B\u0442\u0438\u044F \u0435\u0449\u0451 \u043D\u0435 \u0434\u043E\u0441\u0442\u0430\u0432\u043B\u044F\u043B\u0438\u0441\u044C.",
+    ok: "\u0413\u043E\u0442\u043E\u0432\u043E",
+    saved: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B",
+    keyUpdated: "API-\u043A\u043B\u044E\u0447 \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D",
+    err: {
+      timeout: "\u0412\u043E\u0440\u043A\u0435\u0440 \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B \u0432\u043E\u0432\u0440\u0435\u043C\u044F. \u0412\u0430\u0448\u0438 \u043F\u0440\u0430\u0432\u043A\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B; \u043F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0441\u043D\u043E\u0432\u0430.",
+      unavailable: "\u0412\u043E\u0440\u043A\u0435\u0440 MCP Server for Orca \u043D\u0435 \u0437\u0430\u043F\u0443\u0449\u0435\u043D. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435, \u0432\u043A\u043B\u044E\u0447\u0451\u043D \u043B\u0438 \u043F\u043B\u0430\u0433\u0438\u043D.",
+      unknown_method: "\u042D\u0442\u0430 \u0432\u0435\u0440\u0441\u0438\u044F \u0432\u043E\u0440\u043A\u0435\u0440\u0430 \u043D\u0435 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u043F\u0430\u043D\u0435\u043B\u044C \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F.",
+      capability_denied: "Orca \u043E\u0442\u043A\u043B\u043E\u043D\u0438\u043B\u0430 \u0437\u0430\u043F\u0440\u043E\u0441. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F \u043F\u043B\u0430\u0433\u0438\u043D\u0430.",
+      bad_reply: "\u0412\u043E\u0440\u043A\u0435\u0440 \u0432\u0435\u0440\u043D\u0443\u043B \u043D\u0435\u043E\u0436\u0438\u0434\u0430\u043D\u043D\u044B\u0439 \u043E\u0442\u0432\u0435\u0442.",
+      generic: "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0432\u044B\u043F\u043E\u043B\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0440\u043E\u0441."
+    },
+    authNone: "\u0411\u0435\u0437 \u0430\u0443\u0442\u0435\u043D\u0442\u0438\u0444\u0438\u043A\u0430\u0446\u0438\u0438",
+    keyRevoked: "\u041A\u043B\u044E\u0447 \u043E\u0442\u043E\u0437\u0432\u0430\u043D",
+    enableServer: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C MCP-\u0441\u0435\u0440\u0432\u0435\u0440",
+    pausedBody: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F, \u0437\u0430\u0434\u0430\u0447\u0438 \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u0438 \u0438 \u0434\u043E\u0441\u0442\u0430\u0432\u043A\u0430 \u0441\u043E\u0431\u044B\u0442\u0438\u0439 \u043F\u0440\u0438\u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u044B. \u0417\u0430\u043F\u0443\u0449\u0435\u043D\u043D\u044B\u0435 \u0430\u0433\u0435\u043D\u0442\u044B \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0430\u044E\u0442 \u0440\u0430\u0431\u043E\u0442\u0443.",
+    tunnelAutoConnect: "\u0410\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0430\u0435\u0442\u0441\u044F \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435 \u0438 \u043F\u0435\u0440\u0435\u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0430\u0435\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043E\u0431\u0440\u044B\u0432\u0430.",
+    setUpTunnel: "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0442\u0443\u043D\u043D\u0435\u043B\u044C",
+    tunnelSettings: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0442\u0443\u043D\u043D\u0435\u043B\u044F",
+    finish3OAuth: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \xABOAuth\xBB \u0438 \u0432\u0432\u0435\u0434\u0438\u0442\u0435 API-\u043A\u043B\u044E\u0447 Orca \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435 \u043D\u0430 \u044D\u0442\u043E\u043C \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0435.",
+    accessLimit: "\u041E\u0433\u0440\u0430\u043D\u0438\u0447\u0435\u043D\u0438\u0435 \u0434\u043E\u0441\u0442\u0443\u043F\u0430",
+    authMode: "\u0410\u0443\u0442\u0435\u043D\u0442\u0438\u0444\u0438\u043A\u0430\u0446\u0438\u044F ChatGPT",
+    authOAuth: "OAuth (\u044D\u043A\u0441\u043F\u0435\u0440\u0438\u043C\u0435\u043D\u0442\u0430\u043B\u044C\u043D\u043E)",
+    authOAuthHelp: "\u0410\u0432\u0442\u043E\u0440\u0438\u0437\u0443\u0439\u0442\u0435\u0441\u044C \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435 \u043D\u0430 \u044D\u0442\u043E\u043C \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0435 \u0441 \u043F\u043E\u043C\u043E\u0449\u044C\u044E API-\u043A\u043B\u044E\u0447\u0430 Orca.",
+    authNoneHelp: "\u0422\u0443\u043D\u043D\u0435\u043B\u044C \u0441\u0430\u043C \u043F\u0440\u043E\u0445\u043E\u0434\u0438\u0442 \u0430\u0443\u0442\u0435\u043D\u0442\u0438\u0444\u0438\u043A\u0430\u0446\u0438\u044E \u0432 Orca. \u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u0438 \u0441\u043E\u0432\u043C\u0435\u0441\u0442\u043D\u043E \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u044E\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F.",
+    oauthLocalOnly: "\u0410\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u044F \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435 \u0434\u043E\u043B\u0436\u043D\u0430 \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0442\u044C\u0441\u044F \u043D\u0430 \u044D\u0442\u043E\u043C \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0435.",
+    needServerKey: "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u0441\u0435\u0440\u0432\u0435\u0440 \u0438 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 API-\u043A\u043B\u044E\u0447.",
+    setUpKey: "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u043A\u043B\u044E\u0447",
+    queueHelp: "\u0414\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u0437\u0430\u0434\u0430\u0447\u0438 \u0432\u0441\u0442\u0430\u044E\u0442 \u0432 \u043E\u0447\u0435\u0440\u0435\u0434\u044C. \u0412 \u043A\u0430\u0436\u0434\u043E\u043C \u0440\u0430\u0431\u043E\u0447\u0435\u043C \u043F\u0440\u043E\u0441\u0442\u0440\u0430\u043D\u0441\u0442\u0432\u0435 \u043E\u0434\u043D\u043E\u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0435\u0442\u0441\u044F \u043E\u0434\u043D\u0430 \u0437\u0430\u0434\u0430\u0447\u0430.",
+    openAiKeyElsewhere: "\u041A\u043B\u044E\u0447\u0438 OpenAI \u0432\u0432\u043E\u0434\u044F\u0442\u0441\u044F \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 \u0442\u0443\u043D\u043D\u0435\u043B\u044F ChatGPT.",
+    activeJobs: {
+      one: "{n} \u0430\u043A\u0442\u0438\u0432\u043D\u0430\u044F \u0437\u0430\u0434\u0430\u0447\u0430",
+      few: "{n} \u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0435 \u0437\u0430\u0434\u0430\u0447\u0438",
+      many: "{n} \u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0445 \u0437\u0430\u0434\u0430\u0447",
+      other: "{n} \u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0445 \u0437\u0430\u0434\u0430\u0447"
+    },
+    pendingApprovals: {
+      one: "{n} \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0435 \u0432 \u043E\u0436\u0438\u0434\u0430\u043D\u0438\u0438",
+      few: "{n} \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u044F \u0432 \u043E\u0436\u0438\u0434\u0430\u043D\u0438\u0438",
+      many: "{n} \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0439 \u0432 \u043E\u0436\u0438\u0434\u0430\u043D\u0438\u0438",
+      other: "{n} \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u0438\u0439 \u0432 \u043E\u0436\u0438\u0434\u0430\u043D\u0438\u0438"
+    },
+    selfTestOk: {
+      one: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0441\u0435\u0440\u0432\u0435\u0440 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442. \u0421 \u0442\u0435\u043A\u0443\u0449\u0438\u043C\u0438 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F\u043C\u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D {n} \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442.",
+      few: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0441\u0435\u0440\u0432\u0435\u0440 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442. \u0421 \u0442\u0435\u043A\u0443\u0449\u0438\u043C\u0438 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F\u043C\u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B {n} \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u0430.",
+      many: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0441\u0435\u0440\u0432\u0435\u0440 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442. \u0421 \u0442\u0435\u043A\u0443\u0449\u0438\u043C\u0438 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F\u043C\u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E {n} \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u043E\u0432.",
+      other: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u0441\u0435\u0440\u0432\u0435\u0440 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442. \u0421 \u0442\u0435\u043A\u0443\u0449\u0438\u043C\u0438 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F\u043C\u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E {n} \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u043E\u0432."
+    }
+  },
+  auth: {
+    title: "\u0410\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u044F MCP Server for Orca",
+    heading: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u043A MCP Server for Orca",
+    returnTo: "\u0412\u0435\u0440\u043D\u0443\u0442\u044C\u0441\u044F \u043A {client}",
+    allowAccess: "\u0420\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C \u043D\u0430 30 \u0434\u043D\u0435\u0439 \u0434\u043E\u0441\u0442\u0443\u043F ({scopes}) \u043A \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u043C \u0432 Orca \u0441\u0435\u0440\u0432\u0435\u0440\u0430\u043C \u0438 \u043F\u0440\u043E\u0435\u043A\u0442\u0430\u043C.",
+    keyLabel: "API-\u043A\u043B\u044E\u0447 Orca",
+    button: "\u0410\u0432\u0442\u043E\u0440\u0438\u0437\u043E\u0432\u0430\u0442\u044C \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435"
+  }
+};
+var ru_default2 = catalog10;
+
+// src/i18n/locales/tr.ts
+var catalog11 = {
+  panel: {
+    title: "MCP Server for Orca",
+    loading: "MCP Server for Orca y\xFCkleniyor\u2026",
+    loadFailed: "MCP Server for Orca arka plan i\u015Flemine ula\u015F\u0131lamad\u0131",
+    online: "\xC7al\u0131\u015F\u0131yor",
+    offline: "Durduruldu",
+    unsaved: "Kaydedilmemi\u015F de\u011Fi\u015Fiklikler",
+    keyActive: "Etkin",
+    keyMissing: "Ayarlanmad\u0131",
+    refresh: "Yenile",
+    refreshing: "Yenileniyor\u2026",
+    test: "Yerel sunucuyu test et",
+    testing: "Test ediliyor\u2026",
+    retry: "Sunucuyu yeniden ba\u015Flat",
+    restarting: "Yeniden ba\u015Flat\u0131l\u0131yor\u2026",
+    copied: "Kopyaland\u0131",
+    copying: "Kopyalan\u0131yor\u2026",
+    // Tunnel
+    tunnelTitle: "ChatGPT T\xFCneli",
+    tunnelDesc: "Genel URL veya VPN gerekmez.",
+    tunnelOff: "Kapal\u0131",
+    tunnelDownloading: "\xC7al\u0131\u015Fma zaman\u0131 indiriliyor",
+    tunnelStarting: "Ba\u015Flat\u0131l\u0131yor",
+    tunnelReady: "Ba\u011Fland\u0131",
+    tunnelError: "Dikkat gerekiyor",
+    openTunnels: "Kimli\u011Fi al",
+    tunnelId: "T\xFCnel kimli\u011Fi",
+    tunnelIdError: "OpenAI Tunnels\u2019daki tam kimli\u011Fi yap\u0131\u015Ft\u0131r\u0131n.",
+    step2Body: "\u201CTunnels\u201D i\xE7in \u201CRead\u201D ve \u201CUse\u201D izinleriyle \u201CRestricted\u201D se\xE7ene\u011Fini belirleyin. Unutulana kadar Orca Gizli bilgiler b\xF6l\xFCm\xFCnde saklan\u0131r.",
+    openKeys: "Anahtar al",
+    runtimeKey: "OpenAI API anahtar\u0131",
+    runtimeKeyError: "sk- ile ba\u015Flayan bir OpenAI API anahtar\u0131 yap\u0131\u015Ft\u0131r\u0131n.",
+    runtimeKeyAdmin: "Y\xF6netici anahtarlar\u0131 kabul edilmez. Standart bir proje anahtar\u0131 kullan\u0131n.",
+    runtimeKeyReuse: "Kullan\u0131mdaki anahtarla yeniden denemek i\xE7in bo\u015F b\u0131rak\u0131n.",
+    step3Body: "Orca, OpenAI \xE7al\u0131\u015Fma zaman\u0131n\u0131 indirir ve do\u011Frular. T\xFCm t\xFCnel kullan\u0131c\u0131lar\u0131 bu eri\u015Fim d\xFCzeyini payla\u015F\u0131r.",
+    connect: "T\xFCnele ba\u011Flan",
+    connecting: "Ba\u011Flan\u0131yor\u2026",
+    retryTunnel: "Yeniden dene",
+    downloadingBody: "Resmi OpenAI t\xFCnel \xE7al\u0131\u015Fma zaman\u0131 indiriliyor ve do\u011Frulan\u0131yor\u2026",
+    startingBody: "T\xFCnel \xE7al\u0131\u015Fma zaman\u0131 ba\u015Flat\u0131l\u0131yor\u2026",
+    finishTitle: "ChatGPT\u2019de tamamlay\u0131n",
+    finish1: "\u201CPlugins\u201D b\xF6l\xFCm\xFCn\xFC a\xE7\u0131n ve \u201CAdd custom MCP server\u201D \xF6\u011Fesini se\xE7in.",
+    finish2: "Ba\u011Flant\u0131 olarak \u201CTunnel\u201D \xF6\u011Fesini se\xE7in ve ayn\u0131 t\xFCnel kimli\u011Fini yap\u0131\u015Ft\u0131r\u0131n.",
+    finish3: "\u201CNo authentication\u201D \xF6\u011Fesini se\xE7in. T\xFCnel, Orca ile kimlik do\u011Frulamas\u0131n\u0131 kendisi yapar.",
+    finishNote: "Bu t\xFCneli kullanabilen herkes mevcut Orca ilkesiyle eri\u015Fimi payla\u015F\u0131r:",
+    copyId: "Kimli\u011Fi kopyala",
+    disconnect: "Kimlik bilgilerini unut",
+    disconnecting: "Ba\u011Flant\u0131 kesiliyor\u2026",
+    stopTitle: "T\xFCnel kimlik bilgileri unutulsun mu?",
+    stopBody: "ChatGPT bu t\xFCnel \xFCzerinden eri\u015Fimini kaybeder ve Orca \xE7al\u0131\u015Fma zaman\u0131 anahtar\u0131n\u0131 unutur. Yeniden ba\u011Flanmak i\xE7in tekrar bir anahtar gerekir.",
+    confirmStop: "Unut",
+    // Other clients
+    connectTitle: "MCP u\xE7 noktas\u0131",
+    noEndpoints: "Kaydedilen ayarlarla eri\u015Filebilen u\xE7 nokta yok.",
+    copyUrl: "URL\u2019yi kopyala",
+    kind: { local: "Bu bilgisayar", lan: "LAN", vpn: "VPN", internet: "\u0130nternet" },
+    networkTitle: "A\u011F",
+    networkDesc: "Yerel ve LAN eri\u015Fimi her zaman a\xE7\u0131kt\u0131r.",
+    port: "Port",
+    portError: "1024 ile 65535 aras\u0131nda bir tam say\u0131 girin.",
+    vpn: "VPN\u2019e izin ver",
+    internet: "\u0130nternete izin ver",
+    internetHelp: "Kendi HTTPS ters proxy\u2019niz i\xE7indir. ChatGPT t\xFCneli i\xE7in gerekmez. Bu se\xE7enek tek ba\u015F\u0131na t\xFCnel veya DNS kayd\u0131 olu\u015Fturmaz.",
+    origin: "Genel HTTPS kayna\u011F\u0131",
+    originHelp: "\xD6rne\u011Fin /mcp olmadan https://orca.example.org.",
+    originError: "Yol, sorgu veya kimlik bilgisi olmadan https://host ya da https://host:port kullan\u0131n.",
+    originRequired: "\u0130nternet eri\u015Fimi i\xE7in genel bir HTTPS kayna\u011F\u0131 gerekir.",
+    proxy: "G\xFCvenilen proxy IP\u2019si",
+    proxyHelp: "\u0130ste\u011Fe ba\u011Fl\u0131. \u0130letilen (Forwarded) ba\u015Fl\u0131klar yaln\u0131zca bu adresten kabul edilir. Proxy bu bilgisayardaysa bo\u015F b\u0131rak\u0131n.",
+    proxyError: "Tek bir IPv4 veya IPv6 adresi girin.",
+    accessTitle: "\u0130zinler",
+    policy: "Eri\u015Fim ilkesi",
+    policyRead: "Salt okunur",
+    policyReadHelp: "Sunucular\u0131, \xE7al\u0131\u015Fma alanlar\u0131n\u0131, oturumlar\u0131, i\u015Fleri ve olaylar\u0131 listeler.",
+    policyDispatch: "Okuma ve \xE7al\u0131\u015Ft\u0131rma",
+    policyDispatchHelp: "\u0130stemciler \xE7al\u0131\u015Fma alanlar\u0131n\u0131 de\u011Fi\u015Ftirebilir ve dosya d\xFCzenleyen ajanlar \xE7al\u0131\u015Ft\u0131rabilir.",
+    policyFull: "T\xFCm i\u015Flemler",
+    policyFullHelp: "Ayr\u0131ca terminal giri\u015Fi, onay kararlar\u0131 ve y\u0131k\u0131c\u0131 eylemler.",
+    parallelism: "Sunucu ba\u015F\u0131na e\u015Fzamanl\u0131 i\u015F",
+    save: "De\u011Fi\u015Fiklikleri kaydet",
+    saving: "Kaydediliyor\u2026",
+    discard: "Geri al",
+    fixErrors: "Kaydetmek i\xE7in vurgulanan alanlar\u0131 d\xFCzeltin.",
+    staleTitle: "Ayarlar ba\u015Fka bir yerde de\u011Fi\u015Fti",
+    staleBody: "Siz d\xFCzenlemeye ba\u015Flad\u0131ktan sonra kay\u0131tl\u0131 yap\u0131land\u0131rma de\u011Fi\u015Fti. \xDCzerine yazmak i\xE7in d\xFCzenlemelerinizi koruyun veya kay\u0131tl\u0131 de\u011Ferleri y\xFCkleyin.",
+    keepMine: "D\xFCzenlemelerimi koru",
+    loadSaved: "Kay\u0131tl\u0131 de\u011Ferleri y\xFCkle",
+    cancel: "\u0130ptal",
+    keyTitle: "Orca API anahtar\u0131",
+    keyDesc: "Bu anahtar\u0131 yukar\u0131daki MCP u\xE7 noktas\u0131 i\xE7in Bearer belirteci olarak kullan\u0131n. Orca bunu Gizli bilgiler b\xF6l\xFCm\xFCnde saklar.",
+    copyKey: "API anahtar\u0131n\u0131 kopyala",
+    rotate: "Yeni anahtar olu\u015Ftur",
+    revoke: "\u0130ptal et",
+    replaceTitle: "Kendi anahtar\u0131n\u0131z\u0131 kullan\u0131n",
+    replaceLabel: "Yeni anahtar",
+    replaceHelp: "Dolgusuz base64url olarak kodlanm\u0131\u015F en az 32 rastgele bayt kullan\u0131n.",
+    replaceError: "43\u2013128 harf, rakam, tire veya alt \xE7izgi kullan\u0131n.",
+    replace: "Anahtar\u0131 de\u011Fi\u015Ftir",
+    rotateTitle: "Yeni API anahtar\u0131 olu\u015Fturulsun mu?",
+    rotateBody: "Mevcut anahtar hemen \xE7al\u0131\u015Fmay\u0131 durdurur ve onunla verilen t\xFCm OAuth izinleri iptal edilir. \u0130stemcilerin g\xFCncellenmesi gerekir.",
+    confirmRotate: "Yeni anahtar olu\u015Ftur",
+    revokeTitle: "API anahtar\u0131 iptal edilsin mi?",
+    revokeBody: "Yeni bir anahtar olu\u015Fturana veya ayarlayana kadar t\xFCm istemciler eri\u015Fimini kaybeder ve t\xFCm OAuth izinleri iptal edilir.",
+    confirmRevoke: "Anahtar\u0131 iptal et",
+    replaceConfirmTitle: "API anahtar\u0131 de\u011Fi\u015Ftirilsin mi?",
+    replaceConfirmBody: "Mevcut anahtar ve onunla verilen t\xFCm OAuth izinleri hemen \xE7al\u0131\u015Fmay\u0131 durdurur.",
+    confirmReplace: "Anahtar\u0131 de\u011Fi\u015Ftir",
+    working: "\u0130\u015Fleniyor\u2026",
+    diagnostics: "Tan\u0131lama",
+    noDiagnostics: "Hen\xFCz olay teslimi yok.",
+    ok: "Tamamland\u0131",
+    saved: "Ayarlar kaydedildi",
+    keyUpdated: "API anahtar\u0131 g\xFCncellendi",
+    err: {
+      timeout: "Arka plan i\u015Flemi zaman\u0131nda yan\u0131t vermedi. D\xFCzenlemeleriniz korundu; yeniden deneyin.",
+      unavailable: "MCP Server for Orca arka plan i\u015Flemi \xE7al\u0131\u015Fm\u0131yor. Eklentinin etkin oldu\u011Funu kontrol edin.",
+      unknown_method: "Arka plan i\u015Fleminin bu s\xFCr\xFCm\xFC kontrol panelini desteklemiyor.",
+      capability_denied: "Orca iste\u011Fi reddetti. Eklenti izinlerini kontrol edin.",
+      bad_reply: "Arka plan i\u015Flemi beklenmeyen bir yan\u0131t g\xF6nderdi.",
+      generic: "\u0130stek ba\u015Far\u0131s\u0131z oldu."
+    },
+    authNone: "Kimlik do\u011Frulama yok",
+    keyRevoked: "Anahtar iptal edildi",
+    enableServer: "MCP sunucusunu etkinle\u015Ftir",
+    pausedBody: "Ba\u011Flant\u0131lar, s\u0131radaki i\u015Fler ve olay teslimi duraklat\u0131ld\u0131. \xC7al\u0131\u015Fan ajanlar devam eder.",
+    tunnelAutoConnect: "Ba\u015Flang\u0131\xE7ta otomatik ba\u011Flan\u0131r ve ba\u011Flant\u0131 kesilirse yeniden dener.",
+    setUpTunnel: "T\xFCneli kur",
+    tunnelSettings: "T\xFCnel ayarlar\u0131",
+    finish3OAuth: "\u201COAuth\u201D \xF6\u011Fesini se\xE7in ve bu bilgisayardaki taray\u0131c\u0131da Orca API anahtar\u0131n\u0131 girin.",
+    accessLimit: "Eri\u015Fim s\u0131n\u0131r\u0131",
+    authMode: "ChatGPT kimlik do\u011Frulamas\u0131",
+    authOAuth: "OAuth (deneysel)",
+    authOAuthHelp: "Orca API anahtar\u0131n\u0131 kullanarak bu bilgisayardaki taray\u0131c\u0131da yetkilendirin.",
+    authNoneHelp: "T\xFCnel, Orca ile kimlik do\u011Frulamas\u0131n\u0131 kendisi yapar. Kullan\u0131c\u0131lar kay\u0131tl\u0131 izinleri payla\u015F\u0131r.",
+    oauthLocalOnly: "Taray\u0131c\u0131 yetkilendirmesi bu bilgisayarda yap\u0131lmal\u0131d\u0131r.",
+    needServerKey: "\xD6nce sunucuyu ba\u015Flat\u0131n ve bir API anahtar\u0131 olu\u015Fturun.",
+    setUpKey: "Anahtar\u0131 ayarla",
+    queueHelp: "Fazla i\u015Fler s\u0131rada bekler. Her \xE7al\u0131\u015Fma alan\u0131 ayn\u0131 anda tek bir i\u015F \xE7al\u0131\u015Ft\u0131r\u0131r.",
+    openAiKeyElsewhere: "OpenAI anahtarlar\u0131n\u0131 ChatGPT T\xFCneli ayarlar\u0131na girin.",
+    activeJobs: { one: "{n} etkin i\u015F", other: "{n} etkin i\u015F" },
+    pendingApprovals: { one: "{n} bekleyen onay", other: "{n} bekleyen onay" },
+    selfTestOk: {
+      one: "Yerel sunucu \xE7al\u0131\u015F\u0131yor. Mevcut izinlerle {n} ara\xE7 kullan\u0131labilir.",
+      other: "Yerel sunucu \xE7al\u0131\u015F\u0131yor. Mevcut izinlerle {n} ara\xE7 kullan\u0131labilir."
+    }
+  },
+  auth: {
+    title: "MCP Server for Orca\u2019y\u0131 yetkilendir",
+    heading: "MCP Server for Orca\u2019ya ba\u011Flan",
+    returnTo: "Geri d\xF6n: {client}",
+    allowAccess: "Orca\u2019da yap\u0131land\u0131r\u0131lan sunucular ve projeler i\xE7in 30 g\xFCn boyunca \u015Fu eri\u015Fim izinlerini verin: {scopes}.",
+    keyLabel: "Orca API anahtar\u0131",
+    button: "Ba\u011Flant\u0131y\u0131 yetkilendir"
+  }
+};
+var tr_default2 = catalog11;
+
+// src/i18n/types.ts
+var LOCALES = ["en", "zh", "zh-Hant", "ja", "ko", "es", "fr", "de", "pt", "ru", "tr"];
+
+// src/i18n/resolve.ts
+function supported(tag) {
+  const [language, second] = tag.trim().toLowerCase().split(/[-_]/);
+  if (language === "zh") return ["hant", "tw", "hk", "mo"].includes(second) ? "zh-Hant" : "zh";
+  return LOCALES.find((locale) => locale === language);
+}
+function negotiate(acceptLanguage) {
+  let selected = "en";
+  let best = 0;
+  for (const entry of (acceptLanguage ?? "").slice(0, 512).split(",", 20)) {
+    const match = /^([a-z]+(?:[-_][a-z0-9]+)*)(?:\s*;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/i.exec(
+      entry.trim()
+    );
+    if (!match) continue;
+    const locale = supported(match[1]);
+    const quality = Number(match[2] ?? 1);
+    if (locale && quality > best) {
+      selected = locale;
+      best = quality;
+    }
+  }
+  return selected;
+}
+function format(s, vars) {
+  return s.replace(/\{(\w+)\}/g, (match, key3) => Object.hasOwn(vars, key3) ? String(vars[key3]) : match);
+}
+
+// src/i18n/index.ts
+var catalogs = { en: en_default2, zh: zh_default, "zh-Hant": zh_Hant_default, ja: ja_default2, ko: ko_default2, es: es_default2, fr: fr_default2, de: de_default2, pt: pt_default2, ru: ru_default2, tr: tr_default2 };
+
+// src/auth.ts
 var random = () => randomBytes(32).toString("base64url");
 var hash2 = (s) => createHash("sha256").update(s).digest("base64url");
 var equal = (a, b) => timingSafeEqual(Buffer.from(hash2(a)), Buffer.from(hash2(b)));
@@ -28061,12 +29862,22 @@ var Auth = class {
         expires: now + 3e5,
         epoch: this.epoch
       });
+      const locale = negotiate(res.req.headers["accept-language"]);
+      const t = catalogs[locale].auth;
+      const returnTo = format(escapeHtml(t.returnTo), {
+        client: "<strong>" + escapeHtml(redirect2) + "</strong>"
+      });
+      const allowAccess = format(escapeHtml(t.allowAccess), {
+        scopes: "<strong>" + escapeHtml(requested.join(", ")) + "</strong>"
+      });
       res.writeHead(200, {
+        Vary: "Accept-Language",
+        "Content-Language": locale,
         "Content-Type": "text/html; charset=utf-8",
         "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; style-src 'unsafe-inline'"
       });
       res.end(
-        `<!doctype html><meta name="viewport" content="width=device-width"><title>Authorize MCP Bridge for Orca</title><style>body{font:16px/1.55 system-ui;max-width:28rem;margin:10vh auto;padding:1rem;overflow-wrap:anywhere;color:#192832}input,button{font:inherit;display:block;padding:.6rem;width:100%;box-sizing:border-box;margin:.6rem 0}button{background:#125f58;color:white;border:none;border-radius:.4rem}</style><h1>Connect to MCP Bridge for Orca</h1><p>Return to <strong>${escapeHtml(redirect2)}</strong></p><p>Allow access for 30 days to <strong>${requested.join(", ")}</strong> within Orca\u2019s configured hosts and projects.</p><form method="post" action="/authorize"><input type="hidden" name="nonce" value="${nonce}"><label>Orca API key<input type="password" name="key" autocomplete="off" required></label><button>Authorize connection</button></form>`
+        `<!doctype html><html lang="${locale}"><meta name="viewport" content="width=device-width"><title>${escapeHtml(t.title)}</title><style>body{font:16px/1.55 system-ui;max-width:28rem;margin:10vh auto;padding:1rem;overflow-wrap:anywhere;color:#192832}input,button{font:inherit;display:block;padding:.6rem;width:100%;box-sizing:border-box;margin:.6rem 0}button{background:#125f58;color:white;border:none;border-radius:.4rem}</style><h1>${escapeHtml(t.heading)}</h1><p>${returnTo}</p><p>${allowAccess}</p><form method="post" action="/authorize"><input type="hidden" name="nonce" value="${nonce}"><label>${escapeHtml(t.keyLabel)}<input type="password" name="key" autocomplete="off" required></label><button>${escapeHtml(t.button)}</button></form></html>`
       );
       return;
     }
@@ -28898,8 +30709,8 @@ var Tunnel = class {
 var orca_plugin_default = {
   manifestVersion: 2,
   id: "mcp-bridge",
-  name: "MCP Bridge for Orca",
-  version: "0.5.4",
+  name: "MCP Server for Orca",
+  version: "0.5.5",
   license: "MIT",
   repository: "https://github.com/Nyrest/orca-mcp-plugin",
   description: "Start coding tasks, check progress and read results from ChatGPT or another MCP client.",
@@ -28951,7 +30762,7 @@ var orca_plugin_default = {
     commands: [
       {
         id: "mcp.status",
-        title: "MCP Bridge for Orca \xB7 Server settings"
+        title: "MCP Server for Orca \xB7 Server settings"
       }
     ],
     events: [
@@ -28973,7 +30784,7 @@ var orca_plugin_default = {
     panels: [
       {
         id: "control",
-        title: "MCP Bridge for Orca",
+        title: "MCP Server for Orca",
         entry: "panel.mjs",
         icon: "plug",
         ui: "components"
@@ -28982,7 +30793,7 @@ var orca_plugin_default = {
   },
   cover: {
     path: "images/cover.jpg",
-    alt: "MCP Bridge for Orca routes agent_start calls to local Codex and remote Claude over SSH, with example job states."
+    alt: "MCP Server for Orca routes agent_start calls to local Codex and remote Claude over SSH, with example job states."
   }
 };
 
@@ -32953,10 +34764,10 @@ var reDotSegment = /\/\.\.?(?:[/?#]|$)/;
 var reValidHost = /^[a-z0-9._-]+(?::(?:[1-5]\d{3,4}|[6-9]\d{3}))?$/;
 var reEncodedDotSegment = /\/(?:%2e(?:\.|%2e)?|\.%2e)(?=[/?#]|$)/i;
 var validateRequestTarget = (target2) => {
-  const query = target2.indexOf("?");
+  const query2 = target2.indexOf("?");
   const backslash = target2.indexOf("\\");
-  if (backslash !== -1 && (query === -1 || backslash < query)) throw new RequestError("Backslash in request path");
-  const path = query === -1 ? target2 : target2.slice(0, query);
+  if (backslash !== -1 && (query2 === -1 || backslash < query2)) throw new RequestError("Backslash in request path");
+  const path = query2 === -1 ? target2 : target2.slice(0, query2);
   if (path.includes("%") && reEncodedDotSegment.test(path)) throw new RequestError("Encoded dot segment in request path");
 };
 var buildUrl = (scheme, host2, incomingUrl) => {
@@ -35006,7 +36817,7 @@ function descriptor(t, refs) {
   };
 }
 function listener(o) {
-  const catalog2 = o.tools.map((t) => descriptor(t, !!o.store));
+  const catalog13 = o.tools.map((t) => descriptor(t, !!o.store));
   if (new Set(o.tools.map((t) => t.name)).size !== o.tools.length) throw Error("Duplicate tool");
   async function request3(req, res) {
     const deny3 = (status) => {
@@ -35040,7 +36851,7 @@ function listener(o) {
       if (!o.auth.limit(r.source)) return deny3(429);
       res.setHeader(
         "WWW-Authenticate",
-        'Bearer realm="MCP Bridge for Orca"' + (r.secure ? ', resource_metadata="' + r.base + '/.well-known/oauth-protected-resource/mcp"' : "")
+        'Bearer realm="MCP Server for Orca"' + (r.secure ? ', resource_metadata="' + r.base + '/.well-known/oauth-protected-resource/mcp"' : "")
       );
       return deny3(401);
     }
@@ -35068,7 +36879,7 @@ function listener(o) {
     }
     const server2 = new Server({ name: orca_plugin_default.id, version: orca_plugin_default.version }, { capabilities: capabilities2 });
     server2.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: catalog2.filter((_, i2) => principal.scopes.includes(o.tools[i2].scope)).map((t) => {
+      tools: catalog13.filter((_, i2) => principal.scopes.includes(o.tools[i2].scope)).map((t) => {
         if (principal.id !== o.auth.tunnel?.owner) return t;
         const securitySchemes = [{ type: "noauth" }];
         return { ...t, securitySchemes, _meta: { securitySchemes } };
@@ -35140,7 +36951,10 @@ function listener(o) {
         params: external_exports.record(external_exports.string(), external_exports.unknown()).optional()
       });
       server2.setRequestHandler(schema, async (request4) => {
-        if (!principal.scopes.includes("read")) throw new McpError(-32003, "Read permission required");
+        if (!principal.scopes.includes("read")) {
+          if (method === "events/subscribe") o.audit(principal, method, "access_denied");
+          throw new McpError(-32003, "Read permission required", { reason: "access_denied" });
+        }
         try {
           const result = await o.events.handle(method, request4.params ?? {}, principal);
           if (method !== "events/list") o.audit(principal, method, "ok");
@@ -35181,7 +36995,111 @@ var import_ipaddr2 = __toESM(require_ipaddr(), 1);
 import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { request as request2 } from "node:https";
+import { isIP as isIP3 } from "node:net";
+
+// src/events/doh.ts
+import { get } from "node:https";
 import { isIP as isIP2 } from "node:net";
+var endpoints = ["https://1.1.1.1/dns-query", "https://8.8.8.8/resolve"];
+var answer = external_exports.object({
+  Status: external_exports.literal(0),
+  TC: external_exports.literal(false).optional(),
+  Answer: external_exports.array(
+    external_exports.object({
+      name: external_exports.string().min(1),
+      type: external_exports.number().int(),
+      TTL: external_exports.number().int().nonnegative(),
+      data: external_exports.string()
+    })
+  ).default([])
+});
+var canonical = (name) => name.toLowerCase().replace(/\.$/, "");
+function addresses(host2, type, json3) {
+  const { Answer } = answer.parse(json3);
+  const seen = /* @__PURE__ */ new Set();
+  let name = canonical(host2);
+  let ttl = 300;
+  for (let depth = 0; depth < 16 && !seen.has(name); depth++) {
+    seen.add(name);
+    const records = Answer.filter((r) => canonical(r.name) === name);
+    const aliases = records.filter((r) => r.type === 5);
+    if (aliases.length) {
+      if (aliases.length !== 1 || !aliases[0].data) return [];
+      name = canonical(aliases[0].data);
+      ttl = Math.min(ttl, aliases[0].TTL);
+      continue;
+    }
+    const family = type === "A" ? 4 : 6;
+    return records.filter((r) => r.type === (family === 4 ? 1 : 28) && !r.data.includes("%") && isIP2(r.data) === family).map((r) => ({ address: r.data, family, ttl: Math.min(ttl, r.TTL) }));
+  }
+  return [];
+}
+var requestDns = (url2, options) => new Promise((resolve, reject) => {
+  get(url2, options, (response) => {
+    const status = response.statusCode ?? 0;
+    if (status < 200 || status >= 300) response.destroy();
+    resolve({ status, body: response });
+  }).on("error", reject);
+});
+async function query(request3, endpoint, host2, type, signal) {
+  const url2 = new URL(endpoint);
+  url2.search = new URLSearchParams({ name: host2, type }).toString();
+  const response = await request3(url2, {
+    agent: false,
+    rejectUnauthorized: true,
+    headers: { accept: "application/dns-json" },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(3e3)])
+  });
+  if (response.status < 200 || response.status >= 300 || !response.body) return [];
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    if (size > 64 * 1024) return [];
+    chunks.push(Buffer.from(chunk));
+  }
+  return addresses(host2, type, JSON.parse(Buffer.concat(chunks).toString("utf8")));
+}
+var DnsUnverifiable = class extends Error {
+};
+function createDoh(request3 = requestDns, now = Date.now) {
+  const cache = /* @__PURE__ */ new Map();
+  return async (host2, signal) => {
+    signal.throwIfAborted();
+    const cached2 = cache.get(host2);
+    if (cached2 && cached2.until > now()) return cached2.records;
+    cache.delete(host2);
+    for (const endpoint of endpoints) {
+      const records = (await Promise.all(
+        ["A", "AAAA"].map(
+          (type) => query(request3, endpoint, host2, type, signal).catch(() => [])
+        )
+      )).flat();
+      signal.throwIfAborted();
+      if (!records.length) continue;
+      const ttl = Math.max(30, Math.min(300, ...records.map((r) => r.ttl)));
+      if (cache.size >= 256) cache.delete(cache.keys().next().value);
+      cache.set(host2, { records, until: now() + ttl * 1e3 });
+      return records;
+    }
+    throw new DnsUnverifiable();
+  };
+}
+
+// src/events/webhook.ts
+var NonPublicDestination = class extends Error {
+};
+function callbackReason(error62) {
+  if (error62 instanceof NonPublicDestination) return "non_public_destination";
+  if (error62 instanceof DnsUnverifiable) return "dns_unverifiable";
+  const code = error62?.code;
+  if (code === "ETIMEDOUT") return "timeout";
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "dns_failed";
+  if (code === "ECONNREFUSED") return "connection_refused";
+  if (code === "ENETUNREACH" || code === "EHOSTUNREACH" || code === "ECONNRESET") return "connection_failed";
+  if (typeof code === "string" && /TLS|CERT|SSL|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)) return "tls_error";
+  return "challenge_failed";
+}
 function publicAddress(address) {
   const ip2 = import_ipaddr2.default.parse(address);
   if (ip2.range() !== "unicast") return false;
@@ -35197,7 +37115,7 @@ function destination(raw) {
   if (url2.protocol !== "https:" || url2.username || url2.password || raw.includes("#") || url2.port === "0")
     throw new Error("Invalid webhook URL");
   const host2 = url2.hostname.replace(/^\[|\]$/g, "");
-  if (isIP2(host2) && !publicAddress(host2)) throw new Error("Non-public destination");
+  if (isIP3(host2) && !publicAddress(host2)) throw new NonPublicDestination("Non-public destination");
   return { url: url2, host: host2 };
 }
 function headers(subscriptionId, secrets, id4, body2, now) {
@@ -35213,14 +37131,31 @@ function headers(subscriptionId, secrets, id4, body2, now) {
     "X-MCP-Subscription-Id": subscriptionId
   };
 }
-var post = async (raw, body2, signed, signal, verify) => {
-  const { url: url2, host: host2 } = destination(raw);
-  signal.throwIfAborted();
-  const answers = await lookup(host2, { all: true });
-  signal.throwIfAborted();
-  if (!answers.length || answers.some((a) => !publicAddress(a.address)))
-    throw new Error("Non-public destination");
-  const pin = answers[0];
+function permittedAnswer({ address }) {
+  return publicAddress(address);
+}
+function createPost(doh = createDoh(), system = (host2) => lookup(host2, { all: true })) {
+  return async (raw, body2, signed, signal, verify, trace = {}) => {
+    const { url: url2, host: host2 } = destination(raw);
+    signal.throwIfAborted();
+    const family = isIP3(host2);
+    if (family) return dial(url2, { address: host2, family }, body2, signed, signal, verify);
+    trace.dns = "system";
+    const answers = await system(host2);
+    signal.throwIfAborted();
+    let pin = answers.find(permittedAnswer);
+    if (!pin && answers.length) {
+      trace.dns = "doh";
+      const verified2 = await doh(host2, signal);
+      signal.throwIfAborted();
+      pin = verified2.find(permittedAnswer);
+    }
+    if (!pin) throw new NonPublicDestination("Non-public destination");
+    return dial(url2, pin, body2, signed, signal, verify);
+  };
+}
+var post = createPost();
+function dial(url2, pin, body2, signed, signal, verify) {
   return new Promise((resolve, reject) => {
     const req = request2(
       url2,
@@ -35253,7 +37188,7 @@ var post = async (raw, body2, signed, signal, verify) => {
     req.on("error", reject);
     req.end(body2);
   });
-};
+}
 function bounded(send, ...args) {
   const signal = args[3];
   signal.throwIfAborted();
@@ -35293,7 +37228,7 @@ var payload = filters.extend({
   outcome: external_exports.string().max(80),
   summary: external_exports.string().max(256)
 });
-var catalog = names.options.map((name) => ({
+var catalog12 = names.options.map((name) => ({
   name,
   description: descriptions[name],
   delivery: ["webhook"],
@@ -35348,9 +37283,32 @@ var subscribe = unsubscribe.extend({
   cursor: id.nullish(),
   ttlMs: external_exports.number().int().positive().nullish()
 });
+var EventError = class extends McpError {
+  constructor(code, message2, reason) {
+    super(code, message2, { reason });
+    this.reason = reason;
+  }
+  reason;
+};
+var invalidFields = /* @__PURE__ */ new Map([
+  ["name", "invalid_name"],
+  ["arguments", "invalid_arguments"],
+  ["delivery", "invalid_delivery"],
+  ["delivery.mode", "invalid_mode"],
+  ["delivery.url", "invalid_url"],
+  ["delivery.secret", "invalid_secret"],
+  ["cursor", "invalid_cursor"],
+  ["ttlMs", "invalid_ttl"],
+  ["_meta", "invalid_meta"]
+]);
 function parse4(schema, value) {
   const result = schema.safeParse(value);
-  if (!result.success) throw new McpError(-32602, "Invalid event parameters");
+  if (!result.success) {
+    const issue2 = result.error.issues[0];
+    const field = issue2.path[0] === "arguments" ? "arguments" : issue2.path.join(".");
+    const reason = issue2.code === "unrecognized_keys" ? "unexpected_field" : invalidFields.get(field) ?? "invalid_params";
+    throw new EventError(-32602, "Invalid event parameters", reason);
+  }
   return result.data;
 }
 function digest3(...items) {
@@ -35424,7 +37382,15 @@ function cursor(state, sub, eventId) {
   return digest3(state.seed, sub.id, eventId);
 }
 function deny() {
-  throw new McpError(-32003, "Event access denied");
+  throw new EventError(-32003, "Event access denied", "access_denied");
+}
+function callbackError(reason) {
+  return new EventError(-32015, "CallbackEndpointError", reason);
+}
+function callbackHost(url2) {
+  if (typeof url2 !== "string" || !/^https?:\/\//i.test(url2)) return "-";
+  const host2 = URL.parse(url2)?.hostname;
+  return host2 && /^[a-z0-9.:[\]-]{1,253}$/i.test(host2) ? host2 : "-";
 }
 function accepted(status) {
   return status >= 200 && status < 300;
@@ -35439,11 +37405,23 @@ async function createEvents(ctx, send = post, now = Date.now) {
     history: []
   });
   const verified2 = /* @__PURE__ */ new Map();
+  const verifying = /* @__PURE__ */ new Map();
   const active = /* @__PURE__ */ new Map();
   const challenges = /* @__PURE__ */ new Map();
+  const registrations = /* @__PURE__ */ new Set();
   const stop2 = new AbortController();
   const closing = AbortSignal.any([stop2.signal, ctx.signal]);
   let storageError = false;
+  let lastSubscribeError = "";
+  let lastCallback = "";
+  function audit(message2, url2, trace) {
+    const line = message2 + " host=" + callbackHost(url2) + (trace.dns ? " dns: " + trace.dns : "");
+    try {
+      ctx.orca?.log?.(line);
+    } catch {
+    }
+    return line;
+  }
   function enqueue(state, sub, event2, owner) {
     if (sub.expires <= now() || sub.name !== event2.name || owner !== void 0 && owner !== sub.owner)
       return;
@@ -35460,53 +37438,102 @@ async function createEvents(ctx, send = post, now = Date.now) {
     paused = value;
     if (!value) return;
     for (const { controller } of active.values()) controller.abort();
-    for (const controller of challenges.values()) controller.abort();
+    for (const { controller } of challenges.values()) controller.abort();
   }
-  async function verify(sub) {
-    if (paused) throw new McpError(-32015, "MCP is off");
-    const key3 = digest3(sub.owner, sub.url, sub.secret);
+  async function verify(sub, trace) {
+    if (paused) throw callbackError("paused");
+    const key3 = digest3(sub.owner, sub.url);
     for (const [k, t] of verified2) if (t <= now()) verified2.delete(k);
     if (verified2.has(key3)) return;
-    if (challenges.size >= 8 || challenges.has(sub.id))
-      throw new McpError(-32015, "CallbackEndpointError", { reason: "busy" });
-    const controller = new AbortController();
-    challenges.set(sub.id, controller);
+    if (challenges.size >= 8 || [...challenges.keys()].some((other) => other.id === sub.id))
+      throw callbackError("busy");
+    let check2 = verifying.get(key3);
+    if (!check2 || check2.controller.signal.aborted) {
+      const controller = new AbortController();
+      const pending2 = challengeEndpoint(sub, controller, key3, trace).finally(() => {
+        if (verifying.get(key3)?.controller === controller) verifying.delete(key3);
+      });
+      check2 = { controller, pending: pending2, trace };
+      verifying.set(key3, check2);
+    }
+    challenges.set(sub, check2);
+    try {
+      await check2.pending;
+      if (challenges.get(sub) !== check2 || check2.controller.signal.aborted || closing.aborted)
+        throw callbackError("cancelled");
+    } finally {
+      trace.dns = check2.trace.dns;
+      if (challenges.get(sub) === check2) challenges.delete(sub);
+    }
+  }
+  async function challengeEndpoint(sub, controller, key3, trace) {
     const deadline = AbortSignal.timeout(1e4);
     const signal = AbortSignal.any([closing, controller.signal, deadline]);
     try {
       const challenge = randomBytes3(32).toString("base64url");
       const body2 = JSON.stringify({ type: "verification", challenge });
       const signed = headers(sub.id, [sub.secret], "msg_verification_" + randomUUID3(), body2, now());
-      const { status, text } = await bounded(send, sub.url, body2, signed, signal, true);
+      const { status, text } = await bounded(send, sub.url, body2, signed, signal, true, trace);
+      if (status >= 300 && status < 400) throw callbackError("redirect_blocked");
+      if (status >= 400 && status < 500) throw callbackError("http_4xx");
+      if (status >= 500) throw callbackError("http_5xx");
       if (!accepted(status) || !text) throw new Error();
       const echo = JSON.parse(text).challenge;
       if (typeof echo !== "string" || Buffer.byteLength(echo) !== challenge.length || !timingSafeEqual2(Buffer.from(echo), Buffer.from(challenge)))
         throw new Error();
-      if (verified2.size >= 256) verified2.clear();
-      verified2.set(key3, now() + 3e5);
-    } catch {
-      throw new McpError(-32015, "CallbackEndpointError", {
-        reason: deadline.aborted ? "timeout" : "challenge_failed"
-      });
-    } finally {
-      challenges.delete(sub.id);
+      if (verifying.get(key3)?.controller === controller && !signal.aborted) {
+        if (verified2.size >= 256) verified2.clear();
+        verified2.set(key3, now() + 3e5);
+      }
+      lastCallback = audit("verification ok", sub.url, trace);
+    } catch (error62) {
+      if (error62 instanceof EventError) throw error62;
+      throw callbackError(deadline.aborted ? "timeout" : signal.aborted ? "cancelled" : callbackReason(error62));
     }
   }
   async function handle2(method, params, actor) {
+    if (method === "events/subscribe") {
+      const trace = {};
+      try {
+        return await register(params, actor, trace);
+      } catch (error62) {
+        const failure2 = error62 instanceof EventError ? error62 : new EventError(-32603, "Subscription failed", closing.aborted ? "closing" : "internal_error");
+        const url2 = params?.delivery?.url;
+        lastSubscribeError = audit(`events/subscribe ${failure2.code} ${failure2.reason}`, url2, trace);
+        throw failure2;
+      }
+    }
     closing.throwIfAborted();
     if (!actor.scopes.includes("read")) deny();
     if (method === "events/list") {
       parse4(list, params ?? {});
-      return { events: catalog };
+      return { events: catalog12 };
     }
     if (method === "events/unsubscribe") {
-      const id5 = identity(actor.id, parse4(unsubscribe, params));
-      challenges.get(id5)?.abort();
-      active.get(id5)?.controller.abort();
-      await db.change((state) => remove(state, id5));
+      const input2 = parse4(unsubscribe, params);
+      const id4 = identity(actor.id, input2);
+      const key3 = digest3(actor.id, input2.delivery.url);
+      if (db.read().subs[id4]) verified2.delete(key3);
+      for (const sub of registrations) {
+        if (sub.id !== id4) continue;
+        registrations.delete(sub);
+        verified2.delete(key3);
+        const check2 = challenges.get(sub);
+        if (!check2) continue;
+        challenges.delete(sub);
+        if (verifying.get(key3) === check2) verifying.delete(key3);
+        if (![...challenges.values()].includes(check2)) check2.controller.abort();
+      }
+      active.get(id4)?.controller.abort();
+      await db.change((state) => remove(state, id4));
+      active.get(id4)?.controller.abort();
       return {};
     }
-    if (method !== "events/subscribe") throw new McpError(-32601, "Unknown events method");
+    throw new McpError(-32601, "Unknown events method");
+  }
+  async function register(params, actor, trace) {
+    closing.throwIfAborted();
+    if (!actor.scopes.includes("read")) deny();
     const input2 = parse4(subscribe, params);
     const id4 = identity(actor.id, input2);
     const sub = {
@@ -35521,14 +37548,24 @@ async function createEvents(ctx, send = post, now = Date.now) {
     };
     if (!canRead(actor, sub.name, sub.filters)) deny();
     if (!db.read().subs[id4] && Object.keys(db.read().subs).length >= 128)
-      throw new McpError(-32e3, "Subscription capacity reached");
-    await verify(sub);
+      throw new EventError(-32e3, "Subscription capacity reached", "capacity_reached");
+    registrations.add(sub);
+    try {
+      await verify(sub, trace);
+      return await commit(sub, input2);
+    } finally {
+      registrations.delete(sub);
+    }
+  }
+  async function commit(sub, input2) {
+    const { id: id4 } = sub;
     let truncated = false;
     await db.change((state) => {
       closing.throwIfAborted();
-      if (!canRead(ctx.actor(actor.id), sub.name, sub.filters)) deny();
+      if (!registrations.has(sub)) throw callbackError("cancelled");
+      if (!canRead(ctx.actor(sub.owner), sub.name, sub.filters)) deny();
       if (!state.subs[id4] && Object.keys(state.subs).length >= 128)
-        throw new McpError(-32e3, "Subscription capacity reached");
+        throw new EventError(-32e3, "Subscription capacity reached", "capacity_reached");
       const old = state.subs[id4];
       sub.expires = now() + Math.min(input2.ttlMs ?? DAY, 7 * DAY);
       if (old && old.expires > now()) {
@@ -35551,6 +37588,9 @@ async function createEvents(ctx, send = post, now = Date.now) {
         }
       }
       state.subs[id4] = sub;
+    }).catch((error62) => {
+      if (error62 instanceof EventError || closing.aborted) throw error62;
+      throw new EventError(-32603, "Subscription storage failed", "storage_failed");
     });
     return { id: id4, refreshBefore: new Date(sub.expires).toISOString(), cursor: sub.lastAck, truncated };
   }
@@ -35593,14 +37633,19 @@ async function createEvents(ctx, send = post, now = Date.now) {
     if (sub.previous && sub.previous.until > now()) keys.push(sub.previous.secret);
     const body2 = JSON.stringify(event2);
     let status = 0;
+    const trace = {};
+    let outcome;
     try {
       const signed = headers(id4, keys, event2.eventId, body2, now());
-      status = (await bounded(send, sub.url, body2, signed, signal, false)).status;
-    } catch {
+      status = (await bounded(send, sub.url, body2, signed, signal, false, trace)).status;
+      outcome = accepted(status) ? "ok" : "http_" + status;
+    } catch (error62) {
       if (closing.aborted || controller.signal.aborted) return;
+      outcome = deadline.aborted ? "timeout" : callbackReason(error62);
     } finally {
       active.delete(id4);
     }
+    lastCallback = audit("delivery " + outcome, sub.url, trace);
     await db.change((state) => {
       const current = state.subs[id4];
       const index = state.queue.findIndex((x2) => x2.subscriptionId === id4 && x2.event.eventId === event2.eventId);
@@ -35678,7 +37723,7 @@ async function createEvents(ctx, send = post, now = Date.now) {
   }
   function diagnostics() {
     const s = db.read();
-    return Object.keys(s.subs).length + " subscriptions, " + s.queue.length + " queued, " + s.failed.length + " failed deliveries" + (storageError ? " (storage failure)" : "");
+    return Object.keys(s.subs).length + " subscriptions, " + s.queue.length + " queued, " + s.failed.length + " failed deliveries" + (storageError ? " (storage failure)" : "") + (lastCallback ? "\nLast callback: " + lastCallback : "") + (lastSubscribeError ? "\nLast failure: " + lastSubscribeError : "");
   }
   const tools = [
     {
@@ -35962,7 +38007,7 @@ async function runCreate(r, t, objective) {
   if (r.ssh) return unsupported("Orchestration requires a local or paired coordinator.");
   safe(objective);
   const coordinator = tracked(
-    (await r.cli(["terminal", "create", ...tree(t), "--title", "MCP Bridge coordinator"], true)).terminal?.handle
+    (await r.cli(["terminal", "create", ...tree(t), "--title", "MCP Server coordinator"], true)).terminal?.handle
   );
   const runId = tracked(
     (await orch(r, ["run-create", "--from", coordinator, "--objective", objective], true)).run?.id
@@ -37492,7 +39537,7 @@ async function deactivate() {
 async function activate(orca) {
   const abort = new AbortController();
   const store = storage(orca), secrets = storage(orca, true);
-  const notify = (body2) => orca.host.call("notifications.show", { title: "MCP Bridge for Orca", body: body2 }).catch(() => {
+  const notify = (body2) => orca.host.call("notifications.show", { title: "MCP Server for Orca", body: body2 }).catch(() => {
   });
   let enabled = true, effective = config2({}), server, interfaces = [], warning = "";
   const auth = new Auth(store, secrets, () => effective);
@@ -37536,7 +39581,7 @@ async function activate(orca) {
       await run(["plugin", "open", matches3[0].pluginKey, "--panel", "control", "--environment", "local"]);
       return "";
     } catch {
-      return "Open a workspace and choose MCP Bridge for Orca in the right sidebar. " + describe3();
+      return "Open a workspace and choose MCP Server for Orca in the right sidebar. " + describe3();
     }
   });
   try {
@@ -37559,13 +39604,13 @@ async function activate(orca) {
       effective.vpn && interfaces.some((i2) => i2.kind === "vpn") ? "VPN" : "",
       effective.internet ? "HTTPS proxy" : ""
     ].filter(Boolean).join(", ");
-    const endpoints = () => interfaces.filter((i2) => i2.kind === "lan" || i2.kind === "vpn" && effective.vpn).filter((i2) => !i2.addr.startsWith("fe80:")).map(
+    const endpoints2 = () => interfaces.filter((i2) => i2.kind === "lan" || i2.kind === "vpn" && effective.vpn).filter((i2) => !i2.addr.startsWith("fe80:")).map(
       (i2) => "http://" + (i2.addr.includes(":") ? "[" + i2.addr + "]" : i2.addr) + ":" + effective.port + "/mcp"
     );
     describe3 = () => [
       warning,
       server?.listening ? url2() + " \xB7 " + scope() : "Offline",
-      ...server?.listening ? endpoints() : [],
+      ...server?.listening ? endpoints2() : [],
       auth.copy() ? effective.policy : "key revoked",
       events?.diagnostics()
     ].filter(Boolean).join(" \xB7 ");
@@ -37583,7 +39628,7 @@ async function activate(orca) {
         diagnostics: events.diagnostics(),
         endpoints: online ? [
           { kind: "local", url: "http://127.0.0.1:" + effective.port + "/mcp" },
-          ...endpoints().map((url3) => ({
+          ...endpoints2().map((url3) => ({
             kind: interfaces.some(
               (i2) => i2.kind === "vpn" && url3.startsWith("http://" + (i2.addr.includes(":") ? "[" + i2.addr + "]" : i2.addr) + ":")
             ) ? "vpn" : "lan",

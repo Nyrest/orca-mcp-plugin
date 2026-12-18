@@ -103,7 +103,7 @@ export function listener(o: Options) {
       if (!o.auth.limit(r.source)) return deny(429)
       res.setHeader(
         'WWW-Authenticate',
-        'Bearer realm="MCP Bridge for Orca"' +
+        'Bearer realm="MCP Server for Orca"' +
           (r.secure ? ', resource_metadata="' + r.base + '/.well-known/oauth-protected-resource/mcp"' : ''),
       )
       return deny(401)
@@ -225,7 +225,10 @@ export function listener(o: Options) {
         params: z.record(z.string(), z.unknown()).optional(),
       })
       server.setRequestHandler(schema, async (request) => {
-        if (!principal.scopes.includes('read')) throw new McpError(-32003, 'Read permission required')
+        if (!principal.scopes.includes('read')) {
+          if (method === 'events/subscribe') o.audit(principal, method, 'access_denied')
+          throw new McpError(-32003, 'Read permission required', { reason: 'access_denied' })
+        }
         try {
           const result = await o.events.handle(method, request.params ?? {}, principal)
           if (method !== 'events/list') o.audit(principal, method, 'ok')

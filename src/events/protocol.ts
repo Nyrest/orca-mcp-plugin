@@ -102,9 +102,36 @@ export const subscribe = unsubscribe.extend({
   cursor: id.nullish(),
   ttlMs: z.number().int().positive().nullish(),
 })
+// Only locally defined reasons and messages may cross the RPC/log boundary.
+export class EventError extends McpError {
+  constructor(
+    code: number,
+    message: string,
+    readonly reason: string,
+  ) {
+    super(code, message, { reason })
+  }
+}
+const invalidFields = new Map([
+  ['name', 'invalid_name'],
+  ['arguments', 'invalid_arguments'],
+  ['delivery', 'invalid_delivery'],
+  ['delivery.mode', 'invalid_mode'],
+  ['delivery.url', 'invalid_url'],
+  ['delivery.secret', 'invalid_secret'],
+  ['cursor', 'invalid_cursor'],
+  ['ttlMs', 'invalid_ttl'],
+  ['_meta', 'invalid_meta'],
+])
 export function parse<T>(schema: z.ZodType<T>, value: unknown) {
   const result = schema.safeParse(value)
-  if (!result.success) throw new McpError(-32602, 'Invalid event parameters')
+  if (!result.success) {
+    const issue = result.error.issues[0]
+    const field = issue.path[0] === 'arguments' ? 'arguments' : issue.path.join('.')
+    const reason =
+      issue.code === 'unrecognized_keys' ? 'unexpected_field' : (invalidFields.get(field) ?? 'invalid_params')
+    throw new EventError(-32602, 'Invalid event parameters', reason)
+  }
   return result.data
 }
 export function digest(...items: unknown[]) {

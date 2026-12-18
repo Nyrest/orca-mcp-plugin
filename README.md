@@ -1,4 +1,4 @@
-# MCP Bridge for Orca
+# MCP Server for Orca
 
 Ask your agent to start a coding task in Orca, then come back later to check the results.
 
@@ -11,7 +11,7 @@ Ask your agent to start a coding task in Orca, then come back later to check the
 - **Check progress from chat.** See what’s running, review results or stop a task.
 - **Control access.** Start with read-only access or let agents make changes. Turn off new connections without stopping agents already at work.
 
-![MCP Bridge for Orca](images/cover.jpg)
+![MCP Server for Orca](images/cover.jpg)
 
 ## Install
 
@@ -50,5 +50,3 @@ Choose **This computer** or a trusted local network address in the MCP panel. Us
 - **Read only** lets clients see conversations and terminal output. **Read and dispatch**, the default, also lets agents edit files. **All operations** allows terminal commands and workspace deletion.
 - **Concurrent jobs per host** limits how many tasks run at once on each computer. Extra tasks wait in line.
 - **Enable MCP server** turns all connections on or off. Turning it off pauses queued tasks and notifications. Orca remembers your settings.
-
-If you can’t connect, check that Orca shows **Running** and the tunnel shows **Connected**. For a local check, open **Diagnostics → Run local self-test**.

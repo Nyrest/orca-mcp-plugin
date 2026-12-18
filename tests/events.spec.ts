@@ -1,9 +1,19 @@
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { createHmac } from 'node:crypto'
+import { Agent, type RequestOptions } from 'node:https'
+import { createDoh } from '../src/events/doh'
 import { createEvents } from '../src/events'
-import { destination, headers, post, publicAddress, type Send } from '../src/events/webhook'
+import {
+  callbackReason,
+  createPost,
+  destination,
+  headers,
+  publicAddress,
+  type DnsTrace,
+  type Send,
+} from '../src/events/webhook'
 import type { Actor, Context, Signal, Store } from '../src/types'
 
 function memory() {
@@ -230,12 +240,90 @@ test('Suppress permanent retries and expose redacted failures to the owner only'
   assert.ok(!JSON.stringify(await failures(a)).includes(url))
 })
 
+test('TUN answers require public DoH resolution before verification and delivery', async (t) => {
+  const ipv4 = { address: '198.18.0.38', family: 4 }
+  const ula = { address: 'fdfe:dcba:9876::24', family: 6 }
+  let answers = [ipv4, ula]
+  let expected = { address: '1.1.1.1', family: 4 }
+  let calls = 0
+  let now = 0
+  const doh = createDoh(
+    async () => {
+      calls++
+      return Response.json({
+        Status: 0,
+        Answer: [
+          {
+            name: 'receiver.example.',
+            type: expected.family === 4 ? 1 : 28,
+            TTL: 90,
+            data: expected.address,
+          },
+        ],
+      })
+    },
+    () => now,
+  )
+  const post = createPost(doh, async () => answers)
+  // Stop at Node's HTTPS connection boundary so no packets leave the test.
+  const stop = new Error('mock dial')
+  const dial = t.mock.method(Agent.prototype, 'createConnection', (options: RequestOptions) => {
+    assert.equal(options.host, 'receiver.example')
+    assert.equal(options.servername, 'receiver.example')
+    assert.equal(options.rejectUnauthorized, true)
+    assert.equal(options.family, expected.family)
+    let pinned
+    options.lookup!('receiver.example', { family: expected.family }, (err, address, family) => {
+      assert.ifError(err)
+      pinned = { address, family }
+    })
+    assert.deepEqual(pinned, expected)
+    throw stop
+  })
+  const send = async (verify: boolean, path: string) => {
+    const trace: DnsTrace = {}
+    await assert.rejects(
+      post(
+        url,
+        '{}',
+        headers('sub', [secret(first)], 'evt', '{}', Date.now()),
+        AbortSignal.timeout(1000),
+        verify,
+        trace,
+      ),
+      (error) => error === stop,
+    )
+    assert.equal(trace.dns, path)
+  }
+  await send(true, 'doh')
+  now += 89_000
+  await send(false, 'doh')
+  assert.equal(calls, 2)
+  now += 1_000
+  // A custom fake-IP range (here private 10.233/16) takes the same DoH path as 198.18/15.
+  answers = [{ address: '10.233.0.5', family: 4 }]
+  await send(false, 'doh')
+  assert.equal(calls, 4)
+  now += 90_000
+  answers = [ula]
+  expected = { address: '2606:4700:4700::1111', family: 6 }
+  await send(true, 'doh')
+  assert.equal(calls, 6)
+  now += 90_000
+  expected = { address: '8.8.8.8', family: 4 }
+  answers = [ula, expected, ipv4]
+  await send(false, 'system')
+  assert.equal(calls, 6)
+  assert.equal(dial.mock.callCount(), 5)
+})
+
 test('Reject callback credentials, HTTP, local, private, metadata and reserved destinations', async () => {
   for (const raw of [
     'http://test.example',
     'https://x:y@test.example',
     'https://test.example/#frag',
     'https://2130706433',
+    'https://198.18.0.1/callback',
     'https://[::1]',
     'https://[::ffff:10.0.0.1]',
   ])
@@ -260,16 +348,21 @@ test('Reject callback credentials, HTTP, local, private, metadata and reserved d
   ])
     assert.equal(publicAddress(ip), false, ip)
   for (const ip of ['1.1.1.1', '2606:4700:4700::1111']) assert.equal(publicAddress(ip), true)
-  await assert.rejects(
-    post(
-      'https://localhost',
-      '{}',
-      headers('sub', [secret(first)], 'evt', '{}', Date.now()),
-      AbortSignal.timeout(1000),
-      false,
-    ),
-    /Non-public/,
+  let calls = 0
+  const post = createPost(
+    async () => {
+      calls++
+      return []
+    },
+    async () => {
+      throw Object.assign(new Error(), { code: 'ENOTFOUND' })
+    },
   )
+  await assert.rejects(
+    post(url, '{}', headers('sub', [], 'evt', '{}', Date.now()), AbortSignal.timeout(1000), false),
+    (error) => callbackReason(error) === 'dns_failed',
+  )
+  assert.equal(calls, 0)
 })
 
 test('Replay after expiration is ordered, scoped, and stops at the last durable receipt', async (t) => {
@@ -326,7 +419,7 @@ test('Unsubscribe cancels in-flight delivery and removes queued work', async (t)
   assert.match(e.diagnostics(), /^0 subscriptions, 0 queued/)
 })
 
-test('Authenticated Streamable HTTP exposes Events and propagates callback error details', async (t) => {
+async function dots(t: TestContext, callback: Send) {
   const { listener } = await import('../src/server')
   const { config } = await import('../src/network')
   const { Auth } = await import('../src/auth')
@@ -335,7 +428,16 @@ test('Authenticated Streamable HTTP exposes Events and propagates callback error
   const f = fixture()
   const auth = new Auth(f.ctx.store, f.ctx.secrets, () => settings)
   await auth.init()
-  const events = await createEvents({ ...f.ctx, actor: auth.actor }, async () => ({ status: 403 }))
+  const logs: string[] = []
+  auth.tunnel = { owner: 'dots', token: 't'.repeat(40) }
+  const events = await createEvents(
+    {
+      ...f.ctx,
+      actor: auth.actor,
+      orca: { log: (line: string) => logs.push(line) },
+    },
+    callback,
+  )
   const server = listener({
     auth,
     events,
@@ -358,7 +460,8 @@ test('Authenticated Streamable HTTP exposes Events and propagates callback error
     const res = await fetch('http://127.0.0.1:' + settings.port + '/mcp', {
       method: 'POST',
       headers: {
-        authorization: 'Bearer ' + auth.copy(),
+        origin: 'https://chatgpt.com',
+        authorization: 'Bearer ' + auth.tunnel!.token,
         'content-type': 'application/json',
         accept: 'application/json, text/event-stream',
       },
@@ -366,7 +469,14 @@ test('Authenticated Streamable HTTP exposes Events and propagates callback error
     })
     assert.equal(res.status, 200)
     return (await res.json()) as {
-      result: { capabilities: { events: unknown }; events: unknown[] }
+      result: {
+        capabilities: { events: unknown }
+        events: unknown[]
+        id: string
+        refreshBefore: string
+        cursor: string
+        truncated: boolean
+      }
       error: { code: number; data: { reason: string } }
     }
   }
@@ -377,9 +487,238 @@ test('Authenticated Streamable HTTP exposes Events and propagates callback error
   })
   assert.deepEqual(init.result.capabilities.events, {})
   assert.equal((await rpc('events/list', {})).result.events.length, 9)
+  return { rpc, events, logs, ctx: f.ctx }
+}
+
+test('Authenticated Streamable HTTP exposes Events and propagates callback error details', async (t) => {
+  const { rpc } = await dots(t, async () => ({ status: 403 }))
   const response = await rpc('events/subscribe', params)
   assert.equal(response.error.code, -32015)
-  assert.equal(response.error.data.reason, 'challenge_failed')
+  assert.equal(response.error.data.reason, 'http_4xx')
+})
+
+test('Dots all-host subscriptions share a signed verification per principal and URL', async (t) => {
+  const checks: string[] = []
+  const { rpc, events } = await dots(t, async (target, body, signed) => {
+    assert.equal(target, url)
+    assert.equal(signed['Content-Type'], 'application/json')
+    assert.match(signed['webhook-id'], /^msg_verification_/)
+    const message = [signed['webhook-id'], signed['webhook-timestamp'], body].join('.')
+    assert.equal(
+      signed['webhook-signature'],
+      'v1,' +
+        createHmac('sha256', checks.length ? second : first)
+          .update(message)
+          .digest('base64'),
+    )
+    const { challenge } = JSON.parse(body)
+    assert.ok(challenge)
+    assert.deepEqual(JSON.parse(body), { type: 'verification', challenge })
+    checks.push(signed['X-MCP-Subscription-Id'])
+    return { status: 200, text: JSON.stringify({ challenge }) }
+  })
+  const ids = new Set<string>()
+  for (const name of ['agent.completed', 'agent.failed', 'agent.approval_required', 'agent.question']) {
+    const response = await rpc('events/subscribe', {
+      name,
+      arguments: {},
+      delivery: { mode: 'webhook', url, secret: secret(ids.size ? second : first) },
+      cursor: null,
+    })
+    assert.equal(response.error, undefined)
+    const { id, refreshBefore, cursor, truncated } = response.result
+    assert.match(id, /^sub_/)
+    assert.ok(Date.parse(refreshBefore) > Date.now())
+    assert.ok(cursor)
+    assert.equal(truncated, false)
+    ids.add(id)
+  }
+  assert.equal(ids.size, 4)
+  assert.deepEqual(checks, [[...ids][0]])
+  assert.match(events.diagnostics(), /^4 subscriptions/)
+})
+
+test('Unsubscribe wins against a cached renewal before it queues its write, including after restart', async (t) => {
+  const f = fixture()
+  let events = await f.start()
+  t.after(() => events.close())
+  await events.handle('events/subscribe', params, a)
+  // No intervening await. The renewal yields to the cached verify promise,
+  // so unsubscribe queues its deletion before the renewal queues its write.
+  const renewal = events.handle('events/subscribe', params, a)
+  const [result, removal] = await Promise.allSettled([renewal, events.handle('events/unsubscribe', unsub, a)])
+  assert.equal(removal.status, 'fulfilled')
+  await events.publish(done)
+  await events.drain()
+  assert.equal(f.calls.filter((call) => !call.verify).length, 0)
+  assert.match(events.diagnostics(), /^0 subscriptions, 0 queued/)
+  assert.equal(result.status, 'rejected')
+  assert.equal(result.reason.data.reason, 'cancelled')
+  await events.close()
+  events = await f.start()
+  assert.match(events.diagnostics(), /^0 subscriptions, 0 queued/)
+  await events.handle('events/subscribe', params, a)
+  assert.match(events.diagnostics(), /^1 subscriptions/)
+})
+
+for (const cached of [false, true]) {
+  test(`Immediate renew, unsubscribe, renew keeps only the last subscription (${cached ? 'cached' : 'uncached'})`, async (t) => {
+    const f = fixture()
+    let events = await f.start()
+    t.after(() => events.close())
+    const initial = await events.handle('events/subscribe', params, a)
+    if (!cached) f.advance(301_000)
+
+    // All three operations start within one turn, before aborted callbacks can clean up.
+    const results = await Promise.allSettled([
+      events.handle('events/subscribe', params, a),
+      events.handle('events/unsubscribe', unsub, a),
+      events.handle('events/subscribe', params, a),
+    ])
+    assert.deepEqual(
+      results.map((r) => (r.status === 'rejected' ? r.reason.data.reason : 'ok')),
+      ['cancelled', 'ok', 'ok'],
+    )
+    const last = results[2]
+    assert.equal(last.status, 'fulfilled')
+    assert.equal(last.value.id, initial.id)
+    assert.equal(f.calls.length, cached ? 2 : 3)
+    assert.notEqual(f.calls.at(-1)!.body, f.calls.at(-2)!.body)
+    assert.match(events.diagnostics(), /^1 subscriptions, 0 queued/)
+    await events.close()
+    events = await f.start()
+    assert.match(events.diagnostics(), /^1 subscriptions, 0 queued/)
+    await events.publish(done)
+    await events.drain()
+    assert.equal(f.calls.filter((call) => !call.verify).length, 1)
+  })
+}
+
+test('Cleanup of an aborted challenge cannot remove the pending replacement for the same URL', async (t) => {
+  const f = fixture()
+  let release!: () => void
+  const ready = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const requests: AbortSignal[] = []
+  const events = await f.start(async (_, body, _headers, signal) => {
+    requests.push(signal)
+    await ready
+    return { status: 200, text: JSON.stringify({ challenge: JSON.parse(body).challenge }) }
+  })
+  t.after(() => events.close())
+  const first = assert.rejects(events.handle('events/subscribe', params, a), {
+    code: -32015,
+    data: { reason: 'cancelled' },
+  })
+  const removal = events.handle('events/unsubscribe', unsub, a)
+  const replacement = events.handle('events/subscribe', params, a)
+  await Promise.all([first, removal])
+  // The old finally has run. Another event should still join the replacement.
+  const shared = events.handle('events/subscribe', { ...params, name: 'agent.failed' }, a)
+  release()
+  await Promise.all([replacement, shared])
+  assert.deepEqual(
+    requests.map((signal) => signal.aborted),
+    [true, false],
+  )
+  assert.match(events.diagnostics(), /^2 subscriptions/)
+})
+
+test('Parallel verification isolates principals and unsubscribe cancels only its own registration', async (t) => {
+  const f = fixture()
+  let release!: () => void
+  const ready = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let requests = 0
+  const events = await f.start(async (_, body) => {
+    requests++
+    await ready
+    return { status: 200, text: JSON.stringify({ challenge: JSON.parse(body).challenge }) }
+  })
+  t.after(() => events.close())
+  const cancelled = assert.rejects(events.handle('events/subscribe', params, a), {
+    code: -32015,
+    data: { reason: 'cancelled' },
+  })
+  const otherEvent = events.handle('events/subscribe', { ...params, name: 'agent.failed' }, a)
+  const otherActor = events.handle('events/subscribe', params, b)
+  await events.handle('events/unsubscribe', unsub, a)
+  release()
+  await Promise.all([cancelled, otherEvent, otherActor])
+  assert.equal(requests, 2)
+  assert.match(events.diagnostics(), /^2 subscriptions/)
+})
+
+test('Dots distinguishes non-public DNS from invalid input and storage errors without logging secrets', async (t) => {
+  const post = createPost(
+    createDoh(async () =>
+      Response.json({ Status: 0, Answer: [{ name: 'localhost', type: 1, TTL: 90, data: '10.0.0.1' }] }),
+    ),
+    async () => [{ address: '127.0.0.1', family: 4 }],
+  )
+  const { rpc, events, logs, ctx } = await dots(t, (...args) =>
+    args[0].startsWith('https://localhost/')
+      ? post(...args)
+      : Promise.resolve({ status: 200, text: args[1] }),
+  )
+  const delivery = { ...params.delivery, url: 'https://localhost/private-path?token=hidden' }
+  const request = { ...params, arguments: {}, delivery }
+  const blocked = await rpc('events/subscribe', request)
+  assert.equal(blocked.error.code, -32015)
+  assert.equal(blocked.error.data.reason, 'non_public_destination')
+  assert.match(events.diagnostics(), /non_public_destination.*localhost dns: doh/)
+  const invalid = await rpc('events/subscribe', { ...request, delivery: { ...delivery, secret: 'invalid' } })
+  assert.equal(invalid.error.code, -32602)
+  assert.equal(invalid.error.data.reason, 'invalid_secret')
+  ctx.store.set = async () => {
+    throw new Error('hidden')
+  }
+  const failed = await rpc('events/subscribe', params)
+  assert.equal(failed.error.code, -32603)
+  assert.equal(failed.error.data.reason, 'storage_failed')
+  assert.equal(logs.filter((s) => s.includes('events\/subscribe')).length, 3)
+  assert.match(logs[0], /non_public_destination.*localhost dns: doh/)
+  assert.doesNotMatch(
+    JSON.stringify([logs, blocked, invalid, failed, events.diagnostics()]),
+    /whsec_|private-path|hidden|events\/abc/,
+  )
+  assert.match(events.diagnostics(), /^0 subscriptions/)
+})
+
+test('Diagnostics report resolver paths and delivery failure reasons with only the hostname', async (t) => {
+  const f = fixture()
+  const logs: string[] = []
+  f.ctx.orca = { log: (line: string) => logs.push(line) }
+  const unreachable = createPost(
+    createDoh(async () => {
+      throw new Error('hidden')
+    }),
+    async () => [{ address: 'fd00::1', family: 6 }],
+  )
+  const events = await f.start(async (target, body, signed, signal, verify, trace) => {
+    if (!verify) return unreachable(target, body, signed, signal, verify, trace)
+    trace!.dns = 'system'
+    return { status: 200, text: JSON.stringify({ challenge: JSON.parse(body).challenge }) }
+  })
+  t.after(() => events.close())
+  await events.handle(
+    'events/subscribe',
+    {
+      ...params,
+      delivery: { ...params.delivery, url: url + '?token=hidden' },
+    },
+    a,
+  )
+  await events.publish(done)
+  await events.drain()
+  assert.deepEqual(logs, [
+    'verification ok host=receiver.example dns: system',
+    'delivery dns_unverifiable host=receiver.example dns: doh',
+  ])
+  assert.match(events.diagnostics(), /delivery dns_unverifiable host=receiver\.example dns: doh/)
+  assert.doesNotMatch(events.diagnostics(), /whsec_|hidden|events\/abc/)
 })
 
 test('Revocation aborts a pending POST and queued signals keep their occurrence time', async (t) => {

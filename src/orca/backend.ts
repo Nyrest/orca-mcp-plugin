@@ -19,7 +19,7 @@ export async function runCreate(r: Route, t: Target, objective: string) {
   safe(objective)
   // A run requires an actual caller. Never borrow an active user terminal.
   const coordinator = tracked(
-    (await r.cli(['terminal', 'create', ...tree(t), '--title', 'MCP Bridge coordinator'], true)).terminal
+    (await r.cli(['terminal', 'create', ...tree(t), '--title', 'MCP Server coordinator'], true)).terminal
       ?.handle,
   )
   const runId = tracked(

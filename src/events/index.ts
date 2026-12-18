@@ -6,6 +6,7 @@ import {
   catalog,
   digest,
   eventData,
+  EventError,
   identity,
   list,
   parse,
@@ -15,7 +16,7 @@ import {
   type Payload,
 } from './protocol'
 import { snapshot } from './state'
-import { bounded, headers, post, type Send } from './webhook'
+import { bounded, callbackReason, headers, post, type DnsTrace, type Send } from './webhook'
 
 interface Subscription {
   id: string
@@ -78,7 +79,15 @@ function cursor(state: State, sub: Subscription, eventId: string) {
   return digest(state.seed, sub.id, eventId)
 }
 function deny(): never {
-  throw new McpError(-32003, 'Event access denied')
+  throw new EventError(-32003, 'Event access denied', 'access_denied')
+}
+function callbackError(reason: string) {
+  return new EventError(-32015, 'CallbackEndpointError', reason)
+}
+function callbackHost(url: unknown) {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return '-'
+  const host = URL.parse(url)?.hostname
+  return host && /^[a-z0-9.:[\]-]{1,253}$/i.test(host) ? host : '-'
 }
 function accepted(status: number) {
   return status >= 200 && status < 300
@@ -94,11 +103,27 @@ export async function createEvents(ctx: Context, send: Send = post, now: () => n
     history: [],
   })
   const verified = new Map<string, number>()
+  type Challenge = { controller: AbortController; pending: Promise<void>; trace: DnsTrace }
+  const verifying = new Map<string, Challenge>()
   const active = new Map<string, { controller: AbortController; data: Payload }>()
-  const challenges = new Map<string, AbortController>()
+  // Each register call owns a distinct sub object, even when the ID is reused.
+  const challenges = new Map<Subscription, Challenge>()
+  const registrations = new Set<Subscription>()
   const stop = new AbortController()
   const closing = AbortSignal.any([stop.signal, ctx.signal])
   let storageError = false
+  let lastSubscribeError = ''
+  let lastCallback = ''
+
+  function audit(message: string, url: unknown, trace: DnsTrace) {
+    const line = message + ' host=' + callbackHost(url) + (trace.dns ? ' dns: ' + trace.dns : '')
+    try {
+      ctx.orca?.log?.(line)
+    } catch {
+      // Keep the diagnostics panel available even if the host logger fails.
+    }
+    return line
+  }
 
   function enqueue(state: State, sub: Subscription, event: Occurrence, owner?: string) {
     if (sub.expires <= now() || sub.name !== event.name || (owner !== undefined && owner !== sub.owner))
@@ -117,24 +142,53 @@ export async function createEvents(ctx: Context, send: Send = post, now: () => n
     paused = value
     if (!value) return
     for (const { controller } of active.values()) controller.abort()
-    for (const controller of challenges.values()) controller.abort()
+    for (const { controller } of challenges.values()) controller.abort()
   }
-  async function verify(sub: Subscription) {
-    if (paused) throw new McpError(-32015, 'MCP is off')
-    const key = digest(sub.owner, sub.url, sub.secret)
+  async function verify(sub: Subscription, trace: DnsTrace) {
+    if (paused) throw callbackError('paused')
+    // Verification establishes receiver consent for this principal and URL.
+    // Different events and replacement signing keys share that consent.
+    const key = digest(sub.owner, sub.url)
     for (const [k, t] of verified) if (t <= now()) verified.delete(k)
     if (verified.has(key)) return
-    if (challenges.size >= 8 || challenges.has(sub.id))
-      throw new McpError(-32015, 'CallbackEndpointError', { reason: 'busy' })
-    const controller = new AbortController()
-    challenges.set(sub.id, controller)
+    if (challenges.size >= 8 || [...challenges.keys()].some((other) => other.id === sub.id))
+      throw callbackError('busy')
+    let check = verifying.get(key)
+    if (!check || check.controller.signal.aborted) {
+      const controller = new AbortController()
+      const pending = challengeEndpoint(sub, controller, key, trace).finally(() => {
+        if (verifying.get(key)?.controller === controller) verifying.delete(key)
+      })
+      check = { controller, pending, trace }
+      verifying.set(key, check)
+    }
+    challenges.set(sub, check)
+    try {
+      await check.pending
+      if (challenges.get(sub) !== check || check.controller.signal.aborted || closing.aborted)
+        throw callbackError('cancelled')
+    } finally {
+      trace.dns = check.trace.dns
+      if (challenges.get(sub) === check) challenges.delete(sub)
+    }
+  }
+
+  async function challengeEndpoint(
+    sub: Subscription,
+    controller: AbortController,
+    key: string,
+    trace: DnsTrace,
+  ) {
     const deadline = AbortSignal.timeout(10_000)
     const signal = AbortSignal.any([closing, controller.signal, deadline])
     try {
       const challenge = randomBytes(32).toString('base64url')
       const body = JSON.stringify({ type: 'verification', challenge })
       const signed = headers(sub.id, [sub.secret], 'msg_verification_' + randomUUID(), body, now())
-      const { status, text } = await bounded(send, sub.url, body, signed, signal, true)
+      const { status, text } = await bounded(send, sub.url, body, signed, signal, true, trace)
+      if (status >= 300 && status < 400) throw callbackError('redirect_blocked')
+      if (status >= 400 && status < 500) throw callbackError('http_4xx')
+      if (status >= 500) throw callbackError('http_5xx')
       if (!accepted(status) || !text) throw new Error()
       const echo: unknown = JSON.parse(text).challenge
       if (
@@ -143,18 +197,32 @@ export async function createEvents(ctx: Context, send: Send = post, now: () => n
         !timingSafeEqual(Buffer.from(echo), Buffer.from(challenge))
       )
         throw new Error()
-      if (verified.size >= 256) verified.clear()
-      verified.set(key, now() + 300_000)
-    } catch {
-      throw new McpError(-32015, 'CallbackEndpointError', {
-        reason: deadline.aborted ? 'timeout' : 'challenge_failed',
-      })
-    } finally {
-      challenges.delete(sub.id)
+      if (verifying.get(key)?.controller === controller && !signal.aborted) {
+        if (verified.size >= 256) verified.clear()
+        verified.set(key, now() + 300_000)
+      }
+      lastCallback = audit('verification ok', sub.url, trace)
+    } catch (error) {
+      if (error instanceof EventError) throw error
+      throw callbackError(deadline.aborted ? 'timeout' : signal.aborted ? 'cancelled' : callbackReason(error))
     }
   }
 
   async function handle(method: string, params: unknown, actor: Actor): Promise<Record<string, unknown>> {
+    if (method === 'events/subscribe') {
+      const trace: DnsTrace = {}
+      try {
+        return await register(params, actor, trace)
+      } catch (error) {
+        const failure =
+          error instanceof EventError
+            ? error
+            : new EventError(-32603, 'Subscription failed', closing.aborted ? 'closing' : 'internal_error')
+        const url = (params as { delivery?: { url?: unknown } } | null)?.delivery?.url
+        lastSubscribeError = audit(`events/subscribe ${failure.code} ${failure.reason}`, url, trace)
+        throw failure
+      }
+    }
     closing.throwIfAborted()
     if (!actor.scopes.includes('read')) deny()
     if (method === 'events/list') {
@@ -162,13 +230,34 @@ export async function createEvents(ctx: Context, send: Send = post, now: () => n
       return { events: catalog }
     }
     if (method === 'events/unsubscribe') {
-      const id = identity(actor.id, parse(unsubscribe, params))
-      challenges.get(id)?.abort()
+      const input = parse(unsubscribe, params)
+      const id = identity(actor.id, input)
+      const key = digest(actor.id, input.delivery.url)
+      // Invalidate every earlier attempt, including renewals that skipped the challenge.
+      if (db.read().subs[id]) verified.delete(key)
+      for (const sub of registrations) {
+        if (sub.id !== id) continue
+        registrations.delete(sub)
+        verified.delete(key)
+        const check = challenges.get(sub)
+        if (!check) continue
+        challenges.delete(sub)
+        // Other subscriptions can finish this check, but new calls must start fresh.
+        if (verifying.get(key) === check) verifying.delete(key)
+        if (![...challenges.values()].includes(check)) check.controller.abort()
+      }
       active.get(id)?.controller.abort()
       await db.change((state) => remove(state, id))
+      // A drain could have started against the old snapshot during the storage write.
+      active.get(id)?.controller.abort()
       return {}
     }
-    if (method !== 'events/subscribe') throw new McpError(-32601, 'Unknown events method')
+    throw new McpError(-32601, 'Unknown events method')
+  }
+
+  async function register(params: unknown, actor: Actor, trace: DnsTrace) {
+    closing.throwIfAborted()
+    if (!actor.scopes.includes('read')) deny()
     const input = parse(subscribe, params)
     const id = identity(actor.id, input)
     const sub: Subscription = {
@@ -183,40 +272,56 @@ export async function createEvents(ctx: Context, send: Send = post, now: () => n
     }
     if (!canRead(actor, sub.name, sub.filters)) deny()
     if (!db.read().subs[id] && Object.keys(db.read().subs).length >= 128)
-      throw new McpError(-32000, 'Subscription capacity reached')
-    await verify(sub)
+      throw new EventError(-32000, 'Subscription capacity reached', 'capacity_reached')
+    registrations.add(sub)
+    try {
+      await verify(sub, trace)
+      return await commit(sub, input)
+    } finally {
+      registrations.delete(sub)
+    }
+  }
+
+  async function commit(sub: Subscription, input: z.infer<typeof subscribe>) {
+    const { id } = sub
     let truncated = false
-    await db.change((state) => {
-      closing.throwIfAborted()
-      if (!canRead(ctx.actor(actor.id), sub.name, sub.filters)) deny()
-      if (!state.subs[id] && Object.keys(state.subs).length >= 128)
-        throw new McpError(-32000, 'Subscription capacity reached')
-      const old = state.subs[id]
-      sub.expires = now() + Math.min(input.ttlMs ?? DAY, 7 * DAY)
-      if (old && old.expires > now()) {
-        sub.previous =
-          old.secret === sub.secret ? old.previous : { secret: old.secret, until: now() + 300_000 }
-        sub.lastAck = old.lastAck
-      } else {
-        if (old) remove(state, id)
-        sub.lastAck = cursor(state, sub, state.history.at(-1)?.event.eventId ?? state.base)
-        if (input.cursor) {
-          // A cursor is bound to one principal, destination and exact filter set.
-          // Resume only a known cursor. Never leak history for a guessed value.
-          const positions = [state.base, ...state.history.map((record) => record.event.eventId)]
-          const from = positions.findIndex((pos) => cursor(state, sub, pos) === input.cursor)
-          if (from < 0) truncated = true
-          else {
-            sub.lastAck = input.cursor
-            for (const { event, owner } of state.history.slice(from)) {
-              if (state.failed.some((f) => f.subscriptionId === id && f.eventId === event.eventId)) continue
-              enqueue(state, sub, event, owner)
+    await db
+      .change((state) => {
+        closing.throwIfAborted()
+        if (!registrations.has(sub)) throw callbackError('cancelled')
+        if (!canRead(ctx.actor(sub.owner), sub.name, sub.filters)) deny()
+        if (!state.subs[id] && Object.keys(state.subs).length >= 128)
+          throw new EventError(-32000, 'Subscription capacity reached', 'capacity_reached')
+        const old = state.subs[id]
+        sub.expires = now() + Math.min(input.ttlMs ?? DAY, 7 * DAY)
+        if (old && old.expires > now()) {
+          sub.previous =
+            old.secret === sub.secret ? old.previous : { secret: old.secret, until: now() + 300_000 }
+          sub.lastAck = old.lastAck
+        } else {
+          if (old) remove(state, id)
+          sub.lastAck = cursor(state, sub, state.history.at(-1)?.event.eventId ?? state.base)
+          if (input.cursor) {
+            // A cursor is bound to one principal, destination and exact filter set.
+            // Resume only a known cursor. Never leak history for a guessed value.
+            const positions = [state.base, ...state.history.map((record) => record.event.eventId)]
+            const from = positions.findIndex((pos) => cursor(state, sub, pos) === input.cursor)
+            if (from < 0) truncated = true
+            else {
+              sub.lastAck = input.cursor
+              for (const { event, owner } of state.history.slice(from)) {
+                if (state.failed.some((f) => f.subscriptionId === id && f.eventId === event.eventId)) continue
+                enqueue(state, sub, event, owner)
+              }
             }
           }
         }
-      }
-      state.subs[id] = sub
-    })
+        state.subs[id] = sub
+      })
+      .catch((error) => {
+        if (error instanceof EventError || closing.aborted) throw error
+        throw new EventError(-32603, 'Subscription storage failed', 'storage_failed')
+      })
     return { id, refreshBefore: new Date(sub.expires).toISOString(), cursor: sub.lastAck, truncated }
   }
 
@@ -265,14 +370,19 @@ export async function createEvents(ctx: Context, send: Send = post, now: () => n
     if (sub.previous && sub.previous.until > now()) keys.push(sub.previous.secret)
     const body = JSON.stringify(event)
     let status = 0
+    const trace: DnsTrace = {}
+    let outcome: string
     try {
       const signed = headers(id, keys, event.eventId, body, now())
-      status = (await bounded(send, sub.url, body, signed, signal, false)).status
-    } catch {
+      status = (await bounded(send, sub.url, body, signed, signal, false, trace)).status
+      outcome = accepted(status) ? 'ok' : 'http_' + status
+    } catch (error) {
       if (closing.aborted || controller.signal.aborted) return
+      outcome = deadline.aborted ? 'timeout' : callbackReason(error)
     } finally {
       active.delete(id)
     }
+    lastCallback = audit('delivery ' + outcome, sub.url, trace)
     await db.change((state) => {
       const current = state.subs[id]
       const index = state.queue.findIndex((x) => x.subscriptionId === id && x.event.eventId === event.eventId)
@@ -361,7 +471,9 @@ export async function createEvents(ctx: Context, send: Send = post, now: () => n
       ' queued, ' +
       s.failed.length +
       ' failed deliveries' +
-      (storageError ? ' (storage failure)' : '')
+      (storageError ? ' (storage failure)' : '') +
+      (lastCallback ? '\nLast callback: ' + lastCallback : '') +
+      (lastSubscribeError ? '\nLast failure: ' + lastSubscribeError : '')
     )
   }
   const tools: Tool[] = [

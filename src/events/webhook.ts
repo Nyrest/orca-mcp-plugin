@@ -3,6 +3,21 @@ import { lookup } from 'node:dns/promises'
 import { request } from 'node:https'
 import { isIP } from 'node:net'
 import ipaddr from 'ipaddr.js'
+import { createDoh, DnsUnverifiable } from './doh'
+
+class NonPublicDestination extends Error {}
+
+export function callbackReason(error: unknown) {
+  if (error instanceof NonPublicDestination) return 'non_public_destination'
+  if (error instanceof DnsUnverifiable) return 'dns_unverifiable'
+  const code = (error as NodeJS.ErrnoException | null)?.code
+  if (code === 'ETIMEDOUT') return 'timeout'
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'dns_failed'
+  if (code === 'ECONNREFUSED') return 'connection_refused'
+  if (code === 'ENETUNREACH' || code === 'EHOSTUNREACH' || code === 'ECONNRESET') return 'connection_failed'
+  if (typeof code === 'string' && /TLS|CERT|SSL|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)) return 'tls_error'
+  return 'challenge_failed'
+}
 
 export function publicAddress(address: string) {
   const ip = ipaddr.parse(address)
@@ -23,7 +38,7 @@ export function destination(raw: string) {
   if (url.protocol !== 'https:' || url.username || url.password || raw.includes('#') || url.port === '0')
     throw new Error('Invalid webhook URL')
   const host = url.hostname.replace(/^\[|\]$/g, '')
-  if (isIP(host) && !publicAddress(host)) throw new Error('Non-public destination')
+  if (isIP(host) && !publicAddress(host)) throw new NonPublicDestination('Non-public destination')
   return { url, host }
 }
 
@@ -45,24 +60,59 @@ export function headers(subscriptionId: string, secrets: string[], id: string, b
   }
 }
 
+export type DnsTrace = { dns?: 'system' | 'doh' }
 export type Send = (
   raw: string,
   body: string,
   signed: ReturnType<typeof headers>,
   signal: AbortSignal,
   verify: boolean,
+  trace?: DnsTrace,
 ) => Promise<{ status: number; text?: string }>
+
+type Address = { address: string; family: number }
+// No range-specific exceptions: a fake-IP proxy using non-public space is handled by the
+// DoH fallback; one that fakes public space is indistinguishable from a real answer.
+function permittedAnswer({ address }: Address) {
+  return publicAddress(address)
+}
+
+export function createPost(
+  doh: (host: string, signal: AbortSignal) => Promise<Address[]> = createDoh(),
+  system = (host: string) => lookup(host, { all: true }),
+): Send {
+  return async (raw, body, signed, signal, verify, trace = {}) => {
+    const { url, host } = destination(raw)
+    signal.throwIfAborted()
+    const family = isIP(host)
+    if (family) return dial(url, { address: host, family }, body, signed, signal, verify)
+    trace.dns = 'system'
+    const answers = await system(host)
+    signal.throwIfAborted()
+    let pin = answers.find(permittedAnswer)
+    if (!pin && answers.length) {
+      trace.dns = 'doh'
+      const verified = await doh(host, signal)
+      signal.throwIfAborted()
+      pin = verified.find(permittedAnswer)
+    }
+    if (!pin) throw new NonPublicDestination('Non-public destination')
+    return dial(url, pin, body, signed, signal, verify)
+  }
+}
+
+export const post = createPost()
 
 // A new TLS connection per POST. Node verifies the URL hostname against the
 // certificate, while the custom lookup returns only a previously checked IP.
-export const post: Send = async (raw, body, signed, signal, verify) => {
-  const { url, host } = destination(raw)
-  signal.throwIfAborted()
-  const answers = await lookup(host, { all: true })
-  signal.throwIfAborted()
-  if (!answers.length || answers.some((a) => !publicAddress(a.address)))
-    throw new Error('Non-public destination')
-  const pin = answers[0]
+function dial(
+  url: URL,
+  pin: Address,
+  body: string,
+  signed: ReturnType<typeof headers>,
+  signal: AbortSignal,
+  verify: boolean,
+): ReturnType<Send> {
   return new Promise((resolve, reject) => {
     const req = request(
       url,
