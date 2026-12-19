@@ -11,7 +11,7 @@ Run an MCP server inside Orca so ChatGPT or another compatible MCP client can st
 - 📊 **Follow progress and stop work.** Check job status, read available results, send follow-ups, cancel queued jobs, stop tracked workers or interrupt terminal agents with **All operations**.
 - 🔔 **Get notified when agents need you.** Subscribe to MCP events for completions, failures, questions and approval prompts, then review approval requests in Orca.
 - 🔐 **Control access by permission level.** Switch between **Read only**, **Read and dispatch** and **All operations** to decide whether clients can inspect workspaces, run agents that edit files, or send terminal input and delete worktrees.
-- 🌐 **Connect locally, over VPN or through ChatGPT.** Use your Orca API key for local or LAN access, enable **Allow VPN** or **Allow Internet** (for your own HTTPS reverse proxy), or set up **ChatGPT Tunnel** with an OpenAI API key and choose shared access or OAuth.
+- 🌐 **Connect locally, over VPN or through ChatGPT Tunnel.** Use your Orca API key for local or LAN access, enable **Allow VPN** or **Allow Internet** (for your own HTTPS reverse proxy), or set up **ChatGPT Tunnel** with an OpenAI API key and choose shared access or OAuth.
 
 ![MCP Server for Orca](images/cover.jpg)
 
