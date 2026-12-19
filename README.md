@@ -1,25 +1,37 @@
-# MCP Server for Orca
+# 🔌 MCP Server for Orca
 
-Ask your agent to start a coding task in Orca, then come back later to check the results.
+Run an MCP server inside Orca so ChatGPT or another compatible MCP client can start Codex, Claude and other coding agents on your computers and SSH hosts. Create Git worktrees, follow progress and read available results from chat.
 
-## Features
+## ✨ Features
 
-- **Choose where to work.** Pick a computer, project and workspace from Orca.
-- **Choose your agent.** See which agents and models are available before starting a task.
-- **Run tasks in parallel.** Work on different projects at once. Tasks in the same workspace wait their turn.
-- **Pick up where you left off.** Search past conversations, read available transcripts and resume supported sessions.
-- **Check progress from chat.** See what’s running, review results or stop a task.
-- **Control access.** Start with read-only access or let agents make changes. Turn off new connections without stopping agents already at work.
+- 🖥️ **Pick your machine and workspace.** Choose your local computer, a paired machine or an SSH host (terminal agents only), then select an existing project workspace or create a new Git worktree (for example, a branch for a bug fix).
+- 🤖 **Choose agent, model and reasoning effort.** Check which providers (such as Codex or Claude) and models are available on that machine, then start a task with a supported model and reasoning level.
+- ⚡ **Run tasks in parallel.** Dispatch agents across different projects at the same time up to your per-host limit, while tasks in the same workspace wait their turn one after another.
+- 💬 **Resume and search past sessions.** Search workspace history on local or paired machines, read excerpts from linked conversations and resume supported terminal sessions or reuse idle chats.
+- 📊 **Follow progress and stop work.** Check job status, read available results, send follow-ups, cancel queued jobs, stop tracked workers or interrupt terminal agents with **All operations**.
+- 🔔 **Get notified when agents need you.** Subscribe to MCP events for completions, failures, questions and approval prompts, then review approval requests in Orca.
+- 🔐 **Control access by permission level.** Switch between **Read only**, **Read and dispatch** and **All operations** to decide whether clients can inspect workspaces, run agents that edit files, or send terminal input and delete worktrees.
+- 🌐 **Connect locally, over VPN or through ChatGPT.** Use your Orca API key for local or LAN access, enable **Allow VPN** or **Allow Internet** (for your own HTTPS reverse proxy), or set up **ChatGPT Tunnel** with an OpenAI API key and choose shared access or OAuth.
 
 ![MCP Server for Orca](images/cover.jpg)
 
-## Install
+## 📦 Install
 
-1. In Orca 1.4.309 or later, open **Plugins → Add plugin → From a Git URL**.
-2. Paste `https://github.com/Nyrest/orca-mcp-plugin.git`. Review the permissions and enable the plugin.
-3. Open a workspace and click **MCP** in the status bar. Keep Orca open while you use it.
+### From the Orca plugin directory (recommended)
 
-## Connect ChatGPT
+1. In Orca 1.4.309 or later, open **Settings → Plugins** (if plugins are off, select **Turn on plugins**), or visit the [Orca plugin directory](https://orca.dev/plugins/nyrest/orca-mcp-plugin) and click **Open in Orca**.
+2. Search for **MCP Server for Orca** (or `mcp-bridge`) and select **Review & install**.
+3. Review the permissions and click **Install & enable**.
+
+### From a Git URL
+
+1. In Orca 1.4.309 or later, open **Settings → Plugins** and choose **Add plugin → From a Git URL…**.
+2. Paste `https://github.com/Nyrest/orca-mcp-plugin.git` and click **Continue**.
+3. Check the resolved version and commit, click **Install**, review the permissions and enable the plugin.
+
+After installing, open a workspace and click **MCP** in the status bar. Keep Orca open while you use it.
+
+## 🔗 Connect ChatGPT
 
 For a personal tunnel, leave **Allow VPN** and **Allow Internet** off. Everyone who can use the tunnel shares the permissions you choose in Orca.
 
@@ -31,7 +43,7 @@ For a personal tunnel, leave **Allow VPN** and **Allow Internet** off. Everyone 
 
 Orca reconnects automatically when it starts. You only need the **OpenAI API key** for this setup. Never paste a key into chat.
 
-## Try it
+## 💡 Try it
 
 > Which Orca workspaces have agents running right now?
 
@@ -41,11 +53,11 @@ Orca reconnects automatically when it starts. You only need the **OpenAI API key
 
 If an agent needs approval, review the request in Orca. For automatic updates in ChatGPT Dots, ask to be notified before starting the task. Delivery depends on your client’s support for notifications.
 
-## Connect another MCP client
+## 💻 Connect another MCP client
 
 Choose **This computer** or a trusted local network address in the MCP panel. Use **Copy URL** for the server address and **Copy API key** for the client’s Bearer token. This is your **Orca API key**. Local network connections are unencrypted.
 
-## Manage access
+## 🛡️ Manage access
 
 - **Read only** lets clients see conversations and terminal output. **Read and dispatch**, the default, also lets agents edit files. **All operations** allows terminal commands and workspace deletion.
 - **Concurrent jobs per host** limits how many tasks run at once on each computer. Extra tasks wait in line.
