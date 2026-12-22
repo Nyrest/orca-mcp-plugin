@@ -37873,11 +37873,16 @@ var Route = class {
       truncated: !!r.truncated
     };
   }
-  async workspaces(projectId) {
+  async workspaces(projectId, workspaceId) {
     const native2 = this.has("workspace.list");
     const r = native2 ? await this.native("workspace.list", { includeStatus: true }) : await this.cli(["worktree", "list"]);
+    const host2 = this.remote ? "local" : this.hostId;
+    const candidates = rows(native2 ? r.workspaces : r.worktrees).filter(
+      (x2) => x2.hostId === host2 && (workspaceId === void 0 || x2.id === workspaceId)
+    );
+    const project2 = native2 ? (x2) => x2.projectId : await this.projectOf(candidates, host2);
     return {
-      workspaces: rows(native2 ? r.workspaces : r.worktrees).filter((x2) => x2.hostId === (this.remote ? "local" : this.hostId) && x2.projectId === projectId).map((x2) => ({
+      workspaces: candidates.filter((x2) => project2(x2) === projectId).map((x2) => ({
         id: x2.id,
         projectId,
         hostId: this.hostId,
@@ -37890,9 +37895,18 @@ var Route = class {
       truncated: !!r.truncated
     };
   }
+  async projectOf(worktrees, host2) {
+    if (worktrees.every((x2) => x2.projectId)) return (x2) => x2.projectId;
+    const setups = rows((await this.cli(["project", "setups"])).setups).filter((s) => s.hostId === host2);
+    return (x2) => {
+      if (x2.projectId) return x2.projectId;
+      const matches3 = setups.filter((s) => typeof x2.repoId === "string" && s.repoId === x2.repoId);
+      return matches3.length === 1 ? matches3[0].projectId : void 0;
+    };
+  }
   async workspace(t) {
     await this.check(t.projectId);
-    return unique((await this.workspaces(t.projectId)).workspaces, t.workspaceId);
+    return unique((await this.workspaces(t.projectId, t.workspaceId)).workspaces, t.workspaceId);
   }
   async sessions(t) {
     return (await this.history(t)).sessions;

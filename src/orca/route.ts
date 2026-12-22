@@ -103,14 +103,19 @@ export class Route {
       truncated: !!r.truncated,
     }
   }
-  async workspaces(projectId: string) {
+  async workspaces(projectId: string, workspaceId?: string) {
     const native = this.has('workspace.list')
     const r = native
       ? await this.native('workspace.list', { includeStatus: true })
       : await this.cli(['worktree', 'list'])
+    const host = this.remote ? 'local' : this.hostId
+    const candidates = rows(native ? r.workspaces : r.worktrees).filter(
+      (x) => x.hostId === host && (workspaceId === undefined || x.id === workspaceId),
+    )
+    const project = native ? (x: Row) => x.projectId : await this.projectOf(candidates, host)
     return {
-      workspaces: rows(native ? r.workspaces : r.worktrees)
-        .filter((x) => x.hostId === (this.remote ? 'local' : this.hostId) && x.projectId === projectId)
+      workspaces: candidates
+        .filter((x) => project(x) === projectId)
         .map((x) => ({
           id: x.id,
           projectId,
@@ -124,9 +129,18 @@ export class Route {
       truncated: !!r.truncated,
     }
   }
+  private async projectOf(worktrees: Row[], host: string) {
+    if (worktrees.every((x) => x.projectId)) return (x: Row) => x.projectId
+    const setups = rows((await this.cli(['project', 'setups'])).setups).filter((s) => s.hostId === host)
+    return (x: Row) => {
+      if (x.projectId) return x.projectId
+      const matches = setups.filter((s) => typeof x.repoId === 'string' && s.repoId === x.repoId)
+      return matches.length === 1 ? matches[0].projectId : undefined
+    }
+  }
   async workspace(t: Target) {
     await this.check(t.projectId)
-    return unique((await this.workspaces(t.projectId)).workspaces, t.workspaceId)
+    return unique((await this.workspaces(t.projectId, t.workspaceId)).workspaces, t.workspaceId)
   }
   async sessions(t: Target) {
     return (await this.history(t)).sessions
