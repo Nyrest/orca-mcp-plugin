@@ -178,6 +178,70 @@ async function monitorWorker(r: Route, t: Launch, p: Receipt): Promise<Observati
   }
   return obs
 }
+async function monitorTerminal(r: Route, t: Launch, p: Receipt): Promise<Observation> {
+  const terminalId = p.terminalId
+  if (!terminalId) return { state: 'unknown' }
+  await r.session(t, 'terminal:' + terminalId)
+  if (p.sessionId) await r.session(t, p.sessionId)
+  const snapshot = await r.native('agents.list', { workspaceId: t.workspaceId })
+  const agents = rows(snapshot.agents)
+  const matches = agents.filter((x) => x.terminalId === terminalId)
+  if (matches.length > 1) return deny()
+  const agent = matches[0]
+  if (!agent) {
+    // A missing status alone is inconclusive. Check a second, unfiltered inventory.
+    if (t.mode !== 'terminal' || !p.sessionId || snapshot.truncated || !r.has('terminal.list'))
+      return { state: 'unknown' }
+    // Orca can retain a provider status after losing the terminal association.
+    // Do not follow a session to a different terminal or infer a final outcome.
+    const residual = agents.filter((x) => !x.terminalId || x.sessionId === p.sessionId)
+    if (residual.length) {
+      const [status] = residual
+      if (
+        residual.length !== 1 ||
+        status.terminalId != null ||
+        status.agent !== t.provider ||
+        status.sessionId !== p.sessionId
+      )
+        return { state: 'unknown' }
+      if (status.state === 'working') return { state: 'running' }
+      if (['waiting', 'blocked'].includes(status.state)) return { state: 'waiting' }
+      if (status.state !== 'done') return { state: 'unknown' }
+    }
+    const inventory = await r.native('terminal.list', { workspaceId: t.workspaceId })
+    if (
+      inventory.truncated ||
+      rows(inventory.terminals).some((x) => typeof x.id !== 'string' || !x.id || x.id === terminalId)
+    )
+      return { state: 'unknown' }
+    return { state: 'unknown', inactiveTerminal: 'absent' }
+  }
+  if (agent.agent !== t.provider || (p.sessionId && agent.sessionId && agent.sessionId !== p.sessionId))
+    return deny()
+  if (agent.sessionId) await r.session(t, agent.sessionId, true)
+  const receipt = { ...p, sessionId: p.sessionId ?? agent.sessionId }
+  if (['waiting', 'blocked'].includes(agent.state)) return { receipt, state: 'waiting' }
+  if (agent.state === 'working') return { receipt, state: 'running' }
+  if (
+    t.mode === 'terminal' &&
+    agent.state === 'done' &&
+    !snapshot.truncated &&
+    (!p.sessionId || agent.sessionId === p.sessionId)
+  ) {
+    switch (agent.outcome) {
+      case 'success':
+        return { receipt, state: 'completed' }
+      case 'failure':
+        return { receipt, state: 'failed' }
+      case 'cancellation':
+        return { receipt, state: 'cancelled' }
+      case 'interruption':
+        return { receipt, state: 'interrupted' }
+    }
+    return { receipt, state: 'unknown', inactiveTerminal: 'done' }
+  }
+  return { receipt, state: 'unknown' }
+}
 export function backend(ctx: Context, exec: Cli): Backend {
   const route = (t: Launch, a: Actor) => new Route(ctx, exec, a, t.hostId)
   return {
@@ -294,17 +358,13 @@ export function backend(ctx: Context, exec: Cli): Backend {
           }
         return { state: ['refused', 'fenced'].includes(w.status) ? 'failed' : 'unknown' }
       }
-      const agent = p.chatId
-        ? (await r.linkedAgents(t, p.chatId)).agents[0]
-        : rows((await r.native('agents.list', { workspaceId: t.workspaceId })).agents).find(
-            (x) => x.terminalId === p.terminalId,
-          )
+      if (!p.chatId) return monitorTerminal(r, t, p)
+      const agent = (await r.linkedAgents(t, p.chatId)).agents[0]
       if (!agent) return { state: 'unknown' }
       const receipt = { ...p, sessionId: p.sessionId ?? agent.sessionId }
       if (['waiting', 'blocked'].includes(agent.state)) return { receipt, state: 'waiting' }
       if (agent.state === 'working') return { receipt, state: 'running' }
-      if (agent.sessionId && p.terminalId) await r.session(t, agent.sessionId, true)
-      if (agent.state === 'done' && p.chatId) {
+      if (agent.state === 'done') {
         await r.session(t, p.chatId)
         const v = await r.cli(['agent', 'read', p.chatId, '--limit', '1'])
         if (v.orcaSessionId !== p.chatId) return deny()

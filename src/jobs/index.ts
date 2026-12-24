@@ -248,6 +248,47 @@ export async function createJobs(ctx: Context, backend: Backend) {
       },
     },
     {
+      name: 'job_release',
+      scope: 'dispatch',
+      description:
+        'After verifying an inactive terminal job has stopped, release its workspace reservation. This may start queued work. Does not close any terminal or infer success.',
+      schema: handle.extend({ terminalId: id, confirmedStopped: z.literal(true) }),
+      async run(x, a) {
+        const eligible = (s: State) => {
+          const j = find(s, x.jobId, a)
+          if (
+            j.input.mode !== 'terminal' ||
+            !j.inactiveTerminal ||
+            j.state !== 'unknown' ||
+            j.receipt?.terminalId !== x.terminalId ||
+            finished(j)
+          )
+            throw new Fault('CONFLICT', 'Check job_status for an inactive terminal and its exact terminalId.')
+          return j
+        }
+        const original = eligible(db.read())
+        const latest = await backend.monitor(original.input, original.receipt, a)
+        const result = await db.tx((s) => {
+          const j = eligible(s)
+          if (
+            latest.state !== 'unknown' ||
+            latest.inactiveTerminal !== j.inactiveTerminal ||
+            j.inactiveTerminal !== original.inactiveTerminal ||
+            original.receipt?.sessionId !== j.receipt?.sessionId
+          )
+            throw new Fault('CONFLICT', 'Terminal activity changed. Check job_status again.')
+          j.updated = j.releasedAt = Date.now()
+          j.control = undefined
+          j.inactiveTerminal = undefined
+          j.input.prompt = ''
+          return view(j)
+        })
+        db.forgetTerminal(x.jobId)
+        db.kick()
+        return result
+      },
+    },
+    {
       name: 'job_list',
       scope: 'read',
       description:

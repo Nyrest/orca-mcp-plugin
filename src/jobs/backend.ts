@@ -35,6 +35,8 @@ export interface Approval {
   expiresAt: number
 }
 export interface Observation {
+  // No outcome is implied by an idle or closed terminal.
+  inactiveTerminal?: 'done' | 'absent'
   receipt?: Receipt
   state:
     | 'running'

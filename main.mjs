@@ -30710,7 +30710,7 @@ var orca_plugin_default = {
   manifestVersion: 2,
   id: "mcp-bridge",
   name: "MCP Server for Orca",
-  version: "0.5.6",
+  version: "0.5.7",
   license: "MIT",
   repository: "https://github.com/Nyrest/orca-mcp-plugin",
   description: "Start coding tasks, check progress and read results from ChatGPT or another MCP client.",
@@ -37932,7 +37932,7 @@ var Route = class {
   }
   async conversations(t) {
     if (this.ssh) return unsupported("Native chats cannot be addressed via an SSH environment.");
-    const rawId = t.workspaceId.startsWith("identity:") ? await this.rawWorktree(t) : t.workspaceId;
+    const rawId = await this.rawWorktree(t);
     const r = await this.cli(["agent", "list", ...tree(t)]);
     const authorized = rows(r.agents).filter(
       (x2) => x2.hostId === "local" && typeof x2.orcaSessionId === "string" && x2.orcaSessionId.trim()
@@ -37942,10 +37942,27 @@ var Route = class {
       truncated: !!r.truncated
     };
   }
+  async terminals(t) {
+    if (this.has("terminal.list")) return this.native("terminal.list", { workspaceId: t.workspaceId });
+    const rawId = await this.rawWorktree(t);
+    const data = await this.cli(["terminal", "list", ...tree(t)]);
+    const host2 = this.remote ? "local" : this.hostId;
+    const list2 = rows(data.terminals);
+    const counts = /* @__PURE__ */ new Map();
+    for (const { handle: handle2 } of list2) counts.set(handle2, (counts.get(handle2) ?? 0) + 1);
+    return {
+      terminals: list2.filter(
+        (x2) => x2.worktreeId === rawId && (x2.hostId == null || x2.hostId === host2) && typeof x2.handle === "string" && x2.handle.trim() && counts.get(x2.handle) === 1
+      ).map((x2) => ({ id: x2.handle, title: x2.title })),
+      truncated: !!data.truncated
+    };
+  }
   async rawWorktree(t) {
+    if (!t.workspaceId.startsWith("identity:")) return t.workspaceId;
+    const host2 = this.remote ? "local" : this.hostId;
     const w = await this.workspace(t);
     const { worktree } = await this.cli(["worktree", "show", ...tree(t)]);
-    if (worktree?.hostId !== "local" || !w.path || worktree.path !== w.path || typeof worktree.id !== "string" || !worktree.id.trim() || worktree.identity != null && ("identity:" + worktree.identity.key !== t.workspaceId || worktree.identity.executionHostId !== "local"))
+    if (worktree?.hostId !== host2 || !w.path || worktree.path !== w.path || typeof worktree.id !== "string" || !worktree.id.trim() || worktree.identity != null && ("identity:" + worktree.identity.key !== t.workspaceId || worktree.identity.executionHostId !== host2))
       return deny2();
     if (worktree.projectId !== t.projectId) {
       if (worktree.repoId !== t.projectId) return deny2();
@@ -37956,7 +37973,7 @@ var Route = class {
           rows((await this.cli(["project", "setups"])).setups),
           worktree.projectHostSetupId
         );
-        if (setup.hostId !== "local" || setup.repoId !== t.projectId || setup.projectId !== worktree.projectId)
+        if (setup.hostId !== host2 || setup.repoId !== t.projectId || setup.projectId !== worktree.projectId)
           return deny2();
       }
     }
@@ -38190,6 +38207,54 @@ async function monitorWorker(r, t, p) {
   }
   return obs;
 }
+async function monitorTerminal(r, t, p) {
+  const terminalId = p.terminalId;
+  if (!terminalId) return { state: "unknown" };
+  await r.session(t, "terminal:" + terminalId);
+  if (p.sessionId) await r.session(t, p.sessionId);
+  const snapshot2 = await r.native("agents.list", { workspaceId: t.workspaceId });
+  const agents = rows(snapshot2.agents);
+  const matches3 = agents.filter((x2) => x2.terminalId === terminalId);
+  if (matches3.length > 1) return deny2();
+  const agent = matches3[0];
+  if (!agent) {
+    if (t.mode !== "terminal" || !p.sessionId || snapshot2.truncated || !r.has("terminal.list"))
+      return { state: "unknown" };
+    const residual = agents.filter((x2) => !x2.terminalId || x2.sessionId === p.sessionId);
+    if (residual.length) {
+      const [status] = residual;
+      if (residual.length !== 1 || status.terminalId != null || status.agent !== t.provider || status.sessionId !== p.sessionId)
+        return { state: "unknown" };
+      if (status.state === "working") return { state: "running" };
+      if (["waiting", "blocked"].includes(status.state)) return { state: "waiting" };
+      if (status.state !== "done") return { state: "unknown" };
+    }
+    const inventory = await r.native("terminal.list", { workspaceId: t.workspaceId });
+    if (inventory.truncated || rows(inventory.terminals).some((x2) => typeof x2.id !== "string" || !x2.id || x2.id === terminalId))
+      return { state: "unknown" };
+    return { state: "unknown", inactiveTerminal: "absent" };
+  }
+  if (agent.agent !== t.provider || p.sessionId && agent.sessionId && agent.sessionId !== p.sessionId)
+    return deny2();
+  if (agent.sessionId) await r.session(t, agent.sessionId, true);
+  const receipt = { ...p, sessionId: p.sessionId ?? agent.sessionId };
+  if (["waiting", "blocked"].includes(agent.state)) return { receipt, state: "waiting" };
+  if (agent.state === "working") return { receipt, state: "running" };
+  if (t.mode === "terminal" && agent.state === "done" && !snapshot2.truncated && (!p.sessionId || agent.sessionId === p.sessionId)) {
+    switch (agent.outcome) {
+      case "success":
+        return { receipt, state: "completed" };
+      case "failure":
+        return { receipt, state: "failed" };
+      case "cancellation":
+        return { receipt, state: "cancelled" };
+      case "interruption":
+        return { receipt, state: "interrupted" };
+    }
+    return { receipt, state: "unknown", inactiveTerminal: "done" };
+  }
+  return { receipt, state: "unknown" };
+}
 function backend(ctx, exec) {
   const route2 = (t, a) => new Route(ctx, exec, a, t.hostId);
   return {
@@ -38297,15 +38362,13 @@ function backend(ctx, exec) {
           };
         return { state: ["refused", "fenced"].includes(w.status) ? "failed" : "unknown" };
       }
-      const agent = p.chatId ? (await r.linkedAgents(t, p.chatId)).agents[0] : rows((await r.native("agents.list", { workspaceId: t.workspaceId })).agents).find(
-        (x2) => x2.terminalId === p.terminalId
-      );
+      if (!p.chatId) return monitorTerminal(r, t, p);
+      const agent = (await r.linkedAgents(t, p.chatId)).agents[0];
       if (!agent) return { state: "unknown" };
       const receipt = { ...p, sessionId: p.sessionId ?? agent.sessionId };
       if (["waiting", "blocked"].includes(agent.state)) return { receipt, state: "waiting" };
       if (agent.state === "working") return { receipt, state: "running" };
-      if (agent.sessionId && p.terminalId) await r.session(t, agent.sessionId, true);
-      if (agent.state === "done" && p.chatId) {
+      if (agent.state === "done") {
         await r.session(t, p.chatId);
         const v = await r.cli(["agent", "read", p.chatId, "--limit", "1"]);
         if (v.orcaSessionId !== p.chatId) return deny2();
@@ -38720,32 +38783,25 @@ async function createOrca(ctx, exec = cli(ctx.signal)) {
       };
     }
   );
-  async function terminals(r, t) {
-    if (r.has("terminal.list")) return r.native("terminal.list", { workspaceId: t.workspaceId });
-    const data = await r.cli([
-      "terminal",
-      "list",
-      "--worktree",
-      t.workspaceId.startsWith("identity:") ? t.workspaceId : "id:" + t.workspaceId
-    ]);
-    return {
-      terminals: rows(data.terminals).filter((x2) => x2.worktreeId === t.workspaceId).map((x2) => ({ id: x2.handle, title: x2.title })),
-      truncated: !!data.truncated
-    };
-  }
-  add("terminal_list", "List workspace terminals.", workspace, terminals);
+  add("terminal_list", "List accessible workspace terminals.", workspace, async (r, t) => {
+    const data = await r.terminals(t);
+    const terminals = [];
+    for (const terminal of rows(data.terminals))
+      if (terminal.id && await r.visible(t, "terminal:" + terminal.id)) terminals.push(terminal);
+    return { ...data, terminals };
+  });
   add(
     "terminal_read",
-    "Read recent lines or request a CLI cursor or screen snapshot.",
+    "Read recent lines. Pass terminal.nextCursor unchanged for updates, or request a screen snapshot without a cursor.",
     {
       ...workspace,
       terminalId: id2,
-      cursor: external_exports.number().int().min(0).optional(),
+      cursor: external_exports.union([external_exports.int().nonnegative(), external_exports.string().regex(/^\d{1,20}$/)]).optional(),
       screen: external_exports.boolean().optional(),
       limit: page.limit
     },
     async (r, t) => {
-      unique(rows((await terminals(r, t)).terminals), t.terminalId);
+      unique(rows((await r.terminals(t)).terminals), t.terminalId);
       await r.session(t, "terminal:" + t.terminalId);
       if (t.screen && t.cursor !== void 0) return unsupported("A screen snapshot has no cursor.");
       if (!t.screen && t.cursor === void 0 && r.has("terminal.read"))
@@ -38753,7 +38809,7 @@ async function createOrca(ctx, exec = cli(ctx.signal)) {
           terminalId: t.terminalId,
           maxLines: t.limit ?? 50
         });
-      return r.cli([
+      const result = await r.cli([
         "terminal",
         "read",
         "--terminal",
@@ -38763,6 +38819,9 @@ async function createOrca(ctx, exec = cli(ctx.signal)) {
         ...t.screen ? ["--screen"] : [],
         ...t.cursor !== void 0 ? ["--cursor", String(t.cursor)] : []
       ]);
+      if (result.terminal?.handle !== t.terminalId) return deny2();
+      const { draft, ...terminal } = result.terminal;
+      return { ...result, terminal };
     }
   );
   add(
@@ -38775,7 +38834,7 @@ async function createOrca(ctx, exec = cli(ctx.signal)) {
       enter: external_exports.boolean().optional()
     },
     async (r, t) => {
-      unique(rows((await terminals(r, t)).terminals), t.terminalId);
+      unique(rows((await r.terminals(t)).terminals), t.terminalId);
       await r.session(t, "terminal:" + t.terminalId);
       if (r.has("terminal.sendText"))
         return r.native(
@@ -38876,7 +38935,7 @@ import { randomUUID as randomUUID5 } from "node:crypto";
 import { createCipheriv as createCipheriv2, createDecipheriv as createDecipheriv2, randomBytes as randomBytes4, randomUUID as randomUUID4, createHash as createHash7 } from "node:crypto";
 import { deflateRawSync as deflateRawSync2, inflateRawSync as inflateRawSync2 } from "node:zlib";
 var digest4 = (value) => createHash7("sha256").update(JSON.stringify(value)).digest("hex");
-var finished = (job) => ["completed", "failed", "interrupted", "cancelled"].includes(job.state);
+var finished = (job) => job.releasedAt !== void 0 || ["completed", "failed", "interrupted", "cancelled"].includes(job.state);
 var visible = (j, a) => j.owner === a.id && a.allowed(j.input.hostId, j.input.projectId);
 function find(s, id4, a) {
   const j = s.jobs.find((j2) => j2.input.jobId === id4 && visible(j2, a));
@@ -38906,6 +38965,8 @@ function view(j) {
     ...mode === "chat" && j.receipt?.sessionId && { orcaSessionId: j.receipt.sessionId },
     ...mode === "terminal" && j.receipt?.sessionId && { providerSessionId: j.receipt.sessionId },
     state: j.state,
+    ...j.inactiveTerminal && { inactiveTerminal: j.inactiveTerminal, workspaceReserved: true },
+    ...j.releasedAt && { releasedAt: j.releasedAt, workspaceReserved: false },
     after: j.after,
     createdAt: j.created,
     updatedAt: j.updated,
@@ -38915,7 +38976,7 @@ function view(j) {
         code: j.error,
         message: j.errorMessage,
         retryable: false,
-        recovery: finished(j) ? "Check provider, options and host in Orca before starting another job." : "Verify the original dispatch in Orca. Reconciliation continues automatically."
+        recovery: j.releasedAt ? "Reservation released. Verify the outcome in Orca before repeating work." : j.inactiveTerminal ? "Host capacity is free. Confirm the work stopped in Orca before using job_release to allow queued work in this workspace." : finished(j) ? "Check provider, options and host in Orca before starting another job." : "Verify the original dispatch in Orca. Reconciliation continues automatically."
       }
     },
     ...["waiting", "approval_required", "question"].includes(j.state) && {
@@ -38930,6 +38991,7 @@ function event(s, signal) {
 }
 function transition(s, j, next) {
   if (finished(j)) return;
+  j.inactiveTerminal = void 0;
   const changed = j.state !== next.state || j.approval?.requestId !== next.approval?.requestId;
   if (next.receipt) j.receipt = { ...j.receipt, ...next.receipt };
   if (next.result !== void 0) {
@@ -39016,8 +39078,12 @@ async function workspace2(ctx, id4) {
 async function createEngine(ctx, backend2) {
   const db = await ledger(ctx);
   await db.tx((s) => {
-    for (const j of s.jobs) if (j.control === "message") j.control = void 0;
+    for (const j of s.jobs) {
+      if (j.control === "message") j.control = void 0;
+      j.inactiveTerminal = void 0;
+    }
   });
+  const sightings = /* @__PURE__ */ new Map();
   const working = /* @__PURE__ */ new Set();
   const tasks = /* @__PURE__ */ new Set();
   let stopped = false;
@@ -39079,6 +39145,21 @@ async function createEngine(ctx, backend2) {
         if (finished(row)) return;
         if (!launch && (row.control === "message" || row.receipt?.turnId !== j.receipt?.turnId)) return;
         health(s, input2.hostId, true);
+        const kind = input2.mode === "terminal" && row.receipt?.terminalId && observed.state === "unknown" ? observed.inactiveTerminal : void 0;
+        if (kind) {
+          const previous = sightings.get(input2.jobId);
+          if (previous?.kind !== kind || row.updated > previous.since)
+            sightings.set(input2.jobId, { kind, since: Date.now() });
+          else if (Date.now() - previous.since >= 5e3) {
+            if (observed.receipt) row.receipt = { ...row.receipt, ...observed.receipt };
+            row.error = "OUTCOME_UNKNOWN";
+            row.errorMessage = "Terminal inactive. Orca has not confirmed the outcome.";
+            row.state = "unknown";
+            row.inactiveTerminal = kind;
+            return;
+          }
+        } else sightings.delete(input2.jobId);
+        row.inactiveTerminal = void 0;
         if (observed.state === "unknown" && row.state !== "launching" && row.state !== "unknown") {
           if (observed.receipt) row.receipt = { ...row.receipt, ...observed.receipt };
           row.error = "OUTCOME_UNKNOWN";
@@ -39103,9 +39184,11 @@ async function createEngine(ctx, backend2) {
         else transition(s, row, observed);
       });
     } catch (err2) {
+      sightings.delete(input2.jobId);
       await db.tx((s) => {
         const row = current(s, input2.jobId);
         if (finished(row)) return;
+        row.inactiveTerminal = void 0;
         const code = err2 instanceof Fault ? err2.code : "OUTCOME_UNKNOWN";
         if (code === "OFFLINE") health(s, input2.hostId, false);
         row.error = code;
@@ -39124,6 +39207,7 @@ async function createEngine(ctx, backend2) {
     track(
       execute(j, a, launch).finally(() => {
         working.delete(id4);
+        if (finished(current(db.read(), id4))) sightings.delete(id4);
         kick();
       })
     );
@@ -39153,7 +39237,7 @@ async function createEngine(ctx, backend2) {
           j.input.sessionId = parent.receipt.sessionId;
         }
         const host2 = active.filter((o) => o.input.hostId === hostId);
-        if (host2.length >= ctx.parallelism() || host2.some(
+        if (host2.filter((o) => !o.inactiveTerminal).length >= ctx.parallelism() || host2.some(
           (o) => o.input.workspaceId === workspaceId || j.input.sessionId && [o.input.sessionId, o.receipt?.sessionId].includes(j.input.sessionId) || j.input.taskId && j.input.taskId === o.input.taskId
         ))
           continue;
@@ -39213,7 +39297,12 @@ async function createEngine(ctx, backend2) {
     disposables.push(ctx.orca.events.on("workspace.changed", poll));
     disposables.push(
       ctx.orca.events.on("agent.status.changed", (e) => {
-        track(native(ctx, db, e).finally(poll));
+        track(
+          native(ctx, db, e).finally(() => {
+            for (const job of db.read().jobs) if (finished(job)) sightings.delete(job.input.jobId);
+            poll();
+          })
+        );
       })
     );
   }
@@ -39225,11 +39314,14 @@ async function createEngine(ctx, backend2) {
   timer.unref?.();
   return {
     ...db,
+    forgetTerminal(id4) {
+      sightings.delete(id4);
+    },
     kick,
     counts() {
       const active = db.read().jobs.filter((j) => !finished(j));
       return {
-        active: active.length,
+        active: active.filter((j) => !j.inactiveTerminal).length,
         pending: active.filter(
           (j) => j.state === "approval_required" && (!j.approval || j.approval.expiresAt > Date.now() && !j.claimed?.includes(j.approval.requestId))
         ).length
@@ -39266,7 +39358,7 @@ async function native(ctx, db, e) {
       (j) => e.terminalId && e.terminalId === j.receipt?.terminalId || e.sessionId && e.sessionId === j.receipt?.sessionId
     );
     if (match) {
-      if (e.terminalId && e.receivedAt >= match.updated && e.terminalId === match.receipt?.terminalId && (match.input.mode === "terminal" || state === "waiting" && match.state === "running")) {
+      if (e.terminalId && e.receivedAt >= match.updated && e.terminalId === match.receipt?.terminalId && (!e.sessionId || !match.receipt.sessionId || e.sessionId === match.receipt.sessionId) && (match.input.mode === "terminal" || state === "waiting" && match.state === "running")) {
         transition(s, match, { state, receipt: e.sessionId ? { sessionId: e.sessionId } : {} });
       }
       return;
@@ -39482,6 +39574,35 @@ async function createJobs(ctx, backend2) {
       schema: handle,
       async run(x2, a) {
         return view(find(db.read(), x2.jobId, a));
+      }
+    },
+    {
+      name: "job_release",
+      scope: "dispatch",
+      description: "After verifying an inactive terminal job has stopped, release its workspace reservation. This may start queued work. Does not close any terminal or infer success.",
+      schema: handle.extend({ terminalId: id3, confirmedStopped: external_exports.literal(true) }),
+      async run(x2, a) {
+        const eligible = (s) => {
+          const j = find(s, x2.jobId, a);
+          if (j.input.mode !== "terminal" || !j.inactiveTerminal || j.state !== "unknown" || j.receipt?.terminalId !== x2.terminalId || finished(j))
+            throw new Fault("CONFLICT", "Check job_status for an inactive terminal and its exact terminalId.");
+          return j;
+        };
+        const original = eligible(db.read());
+        const latest = await backend2.monitor(original.input, original.receipt, a);
+        const result = await db.tx((s) => {
+          const j = eligible(s);
+          if (latest.state !== "unknown" || latest.inactiveTerminal !== j.inactiveTerminal || j.inactiveTerminal !== original.inactiveTerminal || original.receipt?.sessionId !== j.receipt?.sessionId)
+            throw new Fault("CONFLICT", "Terminal activity changed. Check job_status again.");
+          j.updated = j.releasedAt = Date.now();
+          j.control = void 0;
+          j.inactiveTerminal = void 0;
+          j.input.prompt = "";
+          return view(j);
+        });
+        db.forgetTerminal(x2.jobId);
+        db.kick();
+        return result;
       }
     },
     {

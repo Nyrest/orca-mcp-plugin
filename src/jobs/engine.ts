@@ -20,8 +20,13 @@ export async function createEngine(ctx: Context, backend: Backend) {
   const db = await ledger(ctx)
   // A stopped process cannot still own a send. Keep its durable deduplication key.
   await db.tx((s) => {
-    for (const j of s.jobs) if (j.control === 'message') j.control = undefined
+    for (const j of s.jobs) {
+      if (j.control === 'message') j.control = undefined
+      // Never reassign capacity based on an inventory from a previous worker.
+      j.inactiveTerminal = undefined
+    }
   })
+  const sightings = new Map<string, { kind: NonNullable<Observation['inactiveTerminal']>; since: number }>()
   const working = new Set<string>()
   const tasks = new Set<Promise<unknown>>()
   let stopped = false
@@ -89,6 +94,24 @@ export async function createEngine(ctx: Context, backend: Backend) {
         if (finished(row)) return
         if (!launch && (row.control === 'message' || row.receipt?.turnId !== j.receipt?.turnId)) return
         health(s, input.hostId, true)
+        const kind =
+          input.mode === 'terminal' && row.receipt?.terminalId && observed.state === 'unknown'
+            ? observed.inactiveTerminal
+            : undefined
+        if (kind) {
+          const previous = sightings.get(input.jobId)
+          if (previous?.kind !== kind || row.updated > previous.since)
+            sightings.set(input.jobId, { kind, since: Date.now() })
+          else if (Date.now() - previous.since >= 5000) {
+            if (observed.receipt) row.receipt = { ...row.receipt, ...observed.receipt }
+            row.error = 'OUTCOME_UNKNOWN'
+            row.errorMessage = 'Terminal inactive. Orca has not confirmed the outcome.'
+            row.state = 'unknown'
+            row.inactiveTerminal = kind
+            return
+          }
+        } else sightings.delete(input.jobId)
+        row.inactiveTerminal = undefined
         if (observed.state === 'unknown' && row.state !== 'launching' && row.state !== 'unknown') {
           if (observed.receipt) row.receipt = { ...row.receipt, ...observed.receipt }
           row.error = 'OUTCOME_UNKNOWN'
@@ -118,9 +141,11 @@ export async function createEngine(ctx: Context, backend: Backend) {
         else transition(s, row, observed)
       })
     } catch (err) {
+      sightings.delete(input.jobId)
       await db.tx((s) => {
         const row = current(s, input.jobId)
         if (finished(row)) return
+        row.inactiveTerminal = undefined
         const code = err instanceof Fault ? err.code : 'OUTCOME_UNKNOWN'
         if (code === 'OFFLINE') health(s, input.hostId, false)
         row.error = code
@@ -142,12 +167,13 @@ export async function createEngine(ctx: Context, backend: Backend) {
     track(
       execute(j, a, launch).finally(() => {
         working.delete(id)
+        if (finished(current(db.read(), id))) sightings.delete(id)
         kick()
       }),
     )
   }
 
-  // A durable reservation counts against host capacity even while the outcome is unknown.
+  // An inactive terminal still fences its workspace, session and task.
   async function schedule() {
     if (!live()) return
     const rows = await db.tx((s) => {
@@ -174,7 +200,7 @@ export async function createEngine(ctx: Context, backend: Backend) {
         }
         const host = active.filter((o) => o.input.hostId === hostId)
         if (
-          host.length >= ctx.parallelism() ||
+          host.filter((o) => !o.inactiveTerminal).length >= ctx.parallelism() ||
           host.some(
             (o) =>
               o.input.workspaceId === workspaceId ||
@@ -243,7 +269,12 @@ export async function createEngine(ctx: Context, backend: Backend) {
     disposables.push(ctx.orca.events.on('workspace.changed', poll))
     disposables.push(
       ctx.orca.events.on('agent.status.changed', (e: NativeStatus) => {
-        track(native(ctx, db, e).finally(poll))
+        track(
+          native(ctx, db, e).finally(() => {
+            for (const job of db.read().jobs) if (finished(job)) sightings.delete(job.input.jobId)
+            poll()
+          }),
+        )
       }),
     )
   }
@@ -255,11 +286,14 @@ export async function createEngine(ctx: Context, backend: Backend) {
   timer.unref?.()
   return {
     ...db,
+    forgetTerminal(id: string) {
+      sightings.delete(id)
+    },
     kick,
     counts() {
       const active = db.read().jobs.filter((j) => !finished(j))
       return {
-        active: active.length,
+        active: active.filter((j) => !j.inactiveTerminal).length,
         pending: active.filter(
           (j) =>
             j.state === 'approval_required' &&
@@ -323,6 +357,7 @@ async function native(ctx: Context, db: Awaited<ReturnType<typeof ledger>>, e: N
         e.terminalId &&
         e.receivedAt >= match.updated &&
         e.terminalId === match.receipt?.terminalId &&
+        (!e.sessionId || !match.receipt.sessionId || e.sessionId === match.receipt.sessionId) &&
         (match.input.mode === 'terminal' || (state === 'waiting' && match.state === 'running'))
       ) {
         transition(s, match, { state, receipt: e.sessionId ? { sessionId: e.sessionId } : {} })

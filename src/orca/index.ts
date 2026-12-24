@@ -380,34 +380,25 @@ export async function createOrca(ctx: Context, exec = cli(ctx.signal)) {
       }
     },
   )
-  async function terminals(r: Route, t: { workspaceId: string }) {
-    if (r.has('terminal.list')) return r.native('terminal.list', { workspaceId: t.workspaceId })
-    const data = await r.cli([
-      'terminal',
-      'list',
-      '--worktree',
-      t.workspaceId.startsWith('identity:') ? t.workspaceId : 'id:' + t.workspaceId,
-    ])
-    return {
-      terminals: rows(data.terminals)
-        .filter((x) => x.worktreeId === t.workspaceId)
-        .map((x) => ({ id: x.handle, title: x.title })),
-      truncated: !!data.truncated,
-    }
-  }
-  add('terminal_list', 'List workspace terminals.', workspace, terminals)
+  add('terminal_list', 'List accessible workspace terminals.', workspace, async (r, t) => {
+    const data = await r.terminals(t)
+    const terminals = []
+    for (const terminal of rows(data.terminals))
+      if (terminal.id && (await r.visible(t, 'terminal:' + terminal.id))) terminals.push(terminal)
+    return { ...data, terminals }
+  })
   add(
     'terminal_read',
-    'Read recent lines or request a CLI cursor or screen snapshot.',
+    'Read recent lines. Pass terminal.nextCursor unchanged for updates, or request a screen snapshot without a cursor.',
     {
       ...workspace,
       terminalId: id,
-      cursor: z.number().int().min(0).optional(),
+      cursor: z.union([z.int().nonnegative(), z.string().regex(/^\d{1,20}$/)]).optional(),
       screen: z.boolean().optional(),
       limit: page.limit,
     },
     async (r, t) => {
-      unique(rows((await terminals(r, t)).terminals), t.terminalId)
+      unique(rows((await r.terminals(t)).terminals), t.terminalId)
       await r.session(t, 'terminal:' + t.terminalId)
       if (t.screen && t.cursor !== undefined) return unsupported('A screen snapshot has no cursor.')
       if (!t.screen && t.cursor === undefined && r.has('terminal.read'))
@@ -415,7 +406,7 @@ export async function createOrca(ctx: Context, exec = cli(ctx.signal)) {
           terminalId: t.terminalId,
           maxLines: t.limit ?? 50,
         })
-      return r.cli([
+      const result = await r.cli([
         'terminal',
         'read',
         '--terminal',
@@ -425,6 +416,10 @@ export async function createOrca(ctx: Context, exec = cli(ctx.signal)) {
         ...(t.screen ? ['--screen'] : []),
         ...(t.cursor !== undefined ? ['--cursor', String(t.cursor)] : []),
       ])
+      if (result.terminal?.handle !== t.terminalId) return deny()
+      // Some CLI versions include unsent composer text alongside the output.
+      const { draft, ...terminal } = result.terminal
+      return { ...result, terminal }
     },
   )
   add(
@@ -437,7 +432,7 @@ export async function createOrca(ctx: Context, exec = cli(ctx.signal)) {
       enter: z.boolean().optional(),
     },
     async (r, t) => {
-      unique(rows((await terminals(r, t)).terminals), t.terminalId)
+      unique(rows((await r.terminals(t)).terminals), t.terminalId)
       await r.session(t, 'terminal:' + t.terminalId)
       if (r.has('terminal.sendText'))
         return r.native(

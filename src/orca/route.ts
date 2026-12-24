@@ -145,7 +145,7 @@ export class Route {
   }
   async conversations(t: Target) {
     if (this.ssh) return unsupported('Native chats cannot be addressed via an SSH environment.')
-    const rawId = t.workspaceId.startsWith('identity:') ? await this.rawWorktree(t) : t.workspaceId
+    const rawId = await this.rawWorktree(t)
     // Read activity last, immediately before a possible send.
     const r = await this.cli(['agent', 'list', ...tree(t)])
     // Orca list rows use raw worktree IDs even for an identity selector.
@@ -157,20 +157,43 @@ export class Route {
       truncated: !!r.truncated,
     }
   }
+  async terminals(t: Target): Promise<Row> {
+    if (this.has('terminal.list')) return this.native('terminal.list', { workspaceId: t.workspaceId })
+    const rawId = await this.rawWorktree(t)
+    const data = await this.cli(['terminal', 'list', ...tree(t)])
+    const host = this.remote ? 'local' : this.hostId
+    const list = rows(data.terminals)
+    const counts = new Map<string, number>()
+    for (const { handle } of list) counts.set(handle, (counts.get(handle) ?? 0) + 1)
+    return {
+      terminals: list
+        .filter(
+          (x) =>
+            x.worktreeId === rawId &&
+            (x.hostId == null || x.hostId === host) &&
+            typeof x.handle === 'string' &&
+            x.handle.trim() &&
+            counts.get(x.handle) === 1,
+        )
+        .map((x) => ({ id: x.handle, title: x.title })),
+      truncated: !!data.truncated,
+    }
+  }
   private async rawWorktree(t: Target): Promise<string> {
+    if (!t.workspaceId.startsWith('identity:')) return t.workspaceId
+    const host = this.remote ? 'local' : this.hostId
     const w = await this.workspace(t)
     // Native workspace.list uses repoId. The CLI can use a canonical project
     // shared by several checkouts, so verify the exact setup before joining.
     const { worktree } = await this.cli(['worktree', 'show', ...tree(t)])
     if (
-      worktree?.hostId !== 'local' ||
+      worktree?.hostId !== host ||
       !w.path ||
       worktree.path !== w.path ||
       typeof worktree.id !== 'string' ||
       !worktree.id.trim() ||
       (worktree.identity != null &&
-        ('identity:' + worktree.identity.key !== t.workspaceId ||
-          worktree.identity.executionHostId !== 'local'))
+        ('identity:' + worktree.identity.key !== t.workspaceId || worktree.identity.executionHostId !== host))
     )
       return deny()
     if (worktree.projectId !== t.projectId) {
@@ -188,11 +211,7 @@ export class Route {
           rows((await this.cli(['project', 'setups'])).setups),
           worktree.projectHostSetupId,
         )
-        if (
-          setup.hostId !== 'local' ||
-          setup.repoId !== t.projectId ||
-          setup.projectId !== worktree.projectId
-        )
+        if (setup.hostId !== host || setup.repoId !== t.projectId || setup.projectId !== worktree.projectId)
           return deny()
       }
     }

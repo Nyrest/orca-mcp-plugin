@@ -68,4 +68,10 @@ Choose **This computer** or a trusted local network address in the MCP panel. Us
 
 - **Read only** lets clients see conversations and terminal output. **Read and dispatch**, the default, also lets agents edit files. **All operations** allows terminal commands and workspace deletion.
 - **Concurrent jobs per host** limits how many tasks run at once on each computer. Extra tasks wait in line.
+
+### When a terminal outcome is unknown
+
+If Orca reports a terminal agent as done without an outcome, or both agent and terminal inventories confirm a previously tracked session is gone, the plugin checks again after at least five seconds. An inactive terminal frees host capacity for other workspaces. Its job stays `unknown` and its workspace remains reserved. A missing status alone, an offline host or a partial listing cannot free capacity.
+
+Check `job_status` for `inactiveTerminal` and `workspaceReserved`. Once you have verified in Orca that work has stopped, the original caller can use `job_release` with the returned `jobId`, exact `terminalId` and `confirmedStopped=true`. This can start queued jobs. It leaves the terminal open and the outcome unknown. A confirmed final outcome releases the reservation automatically.
 - **Enable MCP server** turns all connections on or off. Turning it off pauses queued tasks and notifications. Orca remembers your settings.

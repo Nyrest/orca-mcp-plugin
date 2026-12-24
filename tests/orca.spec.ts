@@ -95,6 +95,76 @@ test('lost chat response uses only the original request for reconciliation', asy
   await assert.rejects(adapter.control(input, receipt, 'steer', 'test', actor), { code: 'CONFLICT' })
   assert.equal(sends, 1)
 })
+test('terminal snapshots require an unambiguous receipt and complete inventories', async () => {
+  const ctx = context()
+  const agent = { agent: 'codex', terminalId: 'terminal', sessionId: 'session', state: 'done' }
+  let agents: object[] = [agent],
+    terminals: object[] = [],
+    truncated = false
+  ctx.orca.host = {
+    has: () => true,
+    call: async (m: string) => {
+      if (m === 'workspace.list') return { workspaces: [{ ...t, id: t.workspaceId }] }
+      if (m === 'terminal.list') return { terminals, truncated }
+      return { agents }
+    },
+  }
+  const adapter = await createOrca(ctx, async () => assert.fail())
+  const monitor = () => adapter.monitor({ ...t, mode: 'terminal' }, agent, actor)
+  assert.equal((await monitor()).inactiveTerminal, 'done')
+  for (const outcome of ['success', 'failure', 'interruption', 'cancellation']) {
+    agents = [{ ...agent, outcome }]
+    assert.equal(
+      (await monitor()).state,
+      (
+        {
+          success: 'completed',
+          failure: 'failed',
+          interruption: 'interrupted',
+          cancellation: 'cancelled',
+        } as Record<string, string>
+      )[outcome],
+    )
+  }
+  for (const entries of [
+    [agent, agent],
+    [{ ...agent, agent: 'other' }],
+    [{ ...agent, sessionId: 'other' }],
+  ]) {
+    agents = entries
+    await assert.rejects(monitor(), { code: 'DENIED' })
+  }
+  agents = []
+  terminals = [{ id: 'terminal' }]
+  assert.equal((await monitor()).inactiveTerminal, undefined)
+  terminals = []
+  truncated = true
+  assert.equal((await monitor()).inactiveTerminal, undefined)
+  truncated = false
+  assert.equal((await monitor()).inactiveTerminal, 'absent')
+  agents = [{ ...agent, terminalId: 'other' }]
+  assert.equal((await monitor()).inactiveTerminal, undefined)
+  const residual = { ...agent, terminalId: null, outcome: 'success' }
+  agents = [residual]
+  assert.deepEqual(await monitor(), { state: 'unknown', inactiveTerminal: 'absent' })
+  for (const list of [
+    [residual, residual],
+    [{ ...residual, sessionId: 'different' }],
+    [{ ...residual, agent: 'different' }],
+  ]) {
+    agents = list
+    assert.deepEqual(await monitor(), { state: 'unknown' })
+  }
+  agents = [{ ...residual, state: 'working' }]
+  assert.deepEqual(await monitor(), { state: 'running' })
+  agents = [{ ...residual, state: 'blocked' }]
+  assert.deepEqual(await monitor(), { state: 'waiting' })
+  agents = [residual]
+  terminals = [{ id: 'terminal' }]
+  assert.deepEqual(await monitor(), { state: 'unknown' })
+  agents = [{ ...agent, state: 'waiting' }]
+  assert.equal((await monitor()).state, 'waiting')
+})
 test('offline SSH does not move a request to local', async () => {
   const orca = await createOrca(context(), async (args) => {
     assert.deepEqual(args, ['host', 'list'])
@@ -279,6 +349,22 @@ test('canonical CLI projects require a matching native repo, setup and identity 
     switch (args.slice(0, 2).join(' ')) {
       case 'project setups':
         return { setups: [setup] }
+      case 'terminal list':
+        assert.equal(args[3], scope.workspaceId)
+        return {
+          terminals: [
+            { worktreeId: 'raw', handle: 'good' },
+            { worktreeId: 'raw', handle: 'private' },
+            { worktreeId: 'raw', handle: 'duplicate' },
+            { worktreeId: 'raw', handle: 'duplicate' },
+            { worktreeId: 'other', handle: 'other' },
+            { worktreeId: 'raw', handle: 'foreign', hostId: 'ssh:other' },
+          ],
+        }
+      case 'terminal read':
+        assert.equal(args[3], 'good')
+        if (args.includes('--cursor')) assert.equal(args[args.indexOf('--cursor') + 1], '0')
+        return { terminal: { handle: 'good', tail: ['demo'], nextCursor: '0', draft: 'not sent' } }
       case 'worktree show':
         return { worktree }
       case 'agent list':
@@ -293,6 +379,7 @@ test('canonical CLI projects require a matching native repo, setup and identity 
   }
   const adapter = await createOrca(ctx, exec)
   await new Route(ctx, exec, { ...actor, id: 'other' }, 'local').session(scope, 'private', true)
+  await new Route(ctx, exec, { ...actor, id: 'other' }, 'local').session(scope, 'terminal:private', true)
   const call = async (name: string, input: object = scope) => {
     const tool = adapter.tools.find((x) => x.name === name)!
     return tool.run(tool.schema.parse(await resolveTarget(ctx.store, actor, { ...input })), actor, ctx.signal)
@@ -300,6 +387,20 @@ test('canonical CLI projects require a matching native repo, setup and identity 
   const listed = await call('workspace_list', { hostId: 'local', projectId: 'repo' })
   await addReferences(ctx.store, actor, listed)
   const ref = { workspaceRef: (listed.workspaces as any[])[0].workspaceRef }
+  assert.deepEqual(
+    ((await call('terminal_list', ref)).terminals as any[]).map((x) => x.id),
+    ['good'],
+  )
+  const first = (await call('terminal_read', { ...ref, terminalId: 'good' })).terminal as any
+  assert.equal(first.draft, undefined)
+  for (const cursor of [first.nextCursor, 0])
+    assert.ok((await call('terminal_read', { ...ref, terminalId: 'good', cursor })).terminal)
+  for (const cursor of ['-1', '0 --screen', '', null, 1.2])
+    await assert.rejects(call('terminal_read', { ...ref, terminalId: 'good', cursor }))
+  for (const terminalId of ['foreign', 'other', 'duplicate', 'private']) {
+    await assert.rejects(call('terminal_read', { ...ref, terminalId }), { code: 'DENIED' })
+    await assert.rejects(call('terminal_write', { ...ref, terminalId, text: 'demo' }), { code: 'DENIED' })
+  }
   for (const input of [scope, ref]) {
     assert.deepEqual(
       ((await call('session_list', input)).sessions as any[]).map((x) => x.orcaSessionId),
@@ -332,6 +433,7 @@ test('canonical CLI projects require a matching native repo, setup and identity 
     setup[field] = original
   }
   worktree.identity.key = 'other'
+  await assert.rejects(call('terminal_list', ref), { code: 'DENIED' })
   await assert.rejects(launch('idle'), { code: 'DENIED' })
   worktree.identity.key = 'wt2:local:one'
   assert.equal((await launch('idle')).turnId, 'turn')

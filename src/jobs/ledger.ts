@@ -22,13 +22,16 @@ export type Job = {
   approval?: Approval
   claimed?: string[]
   control?: string
+  inactiveTerminal?: Observation['inactiveTerminal']
+  releasedAt?: number
   messages?: Record<string, { fingerprint: string; submitted: boolean; turnId?: string }>
   pendingTurns?: string[]
   priorFailure?: 'failed' | 'cancelled' | 'interrupted'
 }
 export type State = { jobs: Job[]; events: Signal[]; hosts: Record<string, boolean> }
 export const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
-export const finished = (job: Job) => ['completed', 'failed', 'interrupted', 'cancelled'].includes(job.state)
+export const finished = (job: Job) =>
+  job.releasedAt !== undefined || ['completed', 'failed', 'interrupted', 'cancelled'].includes(job.state)
 export const visible = (j: Job, a: Actor) => j.owner === a.id && a.allowed(j.input.hostId, j.input.projectId)
 export function find(s: State, id: string, a: Actor) {
   const j = s.jobs.find((j) => j.input.jobId === id && visible(j, a))
@@ -58,6 +61,8 @@ export function view(j: Job) {
     ...(mode === 'chat' && j.receipt?.sessionId && { orcaSessionId: j.receipt.sessionId }),
     ...(mode === 'terminal' && j.receipt?.sessionId && { providerSessionId: j.receipt.sessionId }),
     state: j.state,
+    ...(j.inactiveTerminal && { inactiveTerminal: j.inactiveTerminal, workspaceReserved: true }),
+    ...(j.releasedAt && { releasedAt: j.releasedAt, workspaceReserved: false }),
     after: j.after,
     createdAt: j.created,
     updatedAt: j.updated,
@@ -67,9 +72,13 @@ export function view(j: Job) {
         code: j.error,
         message: j.errorMessage,
         retryable: false,
-        recovery: finished(j)
-          ? 'Check provider, options and host in Orca before starting another job.'
-          : 'Verify the original dispatch in Orca. Reconciliation continues automatically.',
+        recovery: j.releasedAt
+          ? 'Reservation released. Verify the outcome in Orca before repeating work.'
+          : j.inactiveTerminal
+            ? 'Host capacity is free. Confirm the work stopped in Orca before using job_release to allow queued work in this workspace.'
+            : finished(j)
+              ? 'Check provider, options and host in Orca before starting another job.'
+              : 'Verify the original dispatch in Orca. Reconciliation continues automatically.',
       },
     }),
     ...(['waiting', 'approval_required', 'question'].includes(j.state) && {
@@ -84,6 +93,7 @@ export function event(s: State, signal: Signal) {
 }
 export function transition(s: State, j: Job, next: Observation) {
   if (finished(j)) return
+  j.inactiveTerminal = undefined
   const changed = j.state !== next.state || j.approval?.requestId !== next.approval?.requestId
   if (next.receipt) j.receipt = { ...j.receipt, ...next.receipt }
   if (next.result !== undefined) {

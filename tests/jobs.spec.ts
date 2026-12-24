@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createJobs } from '../src/jobs'
 import { Fault, UnconfirmedWrite, type Context, type Actor, type Store, type Signal } from '../src/types'
 import type { Backend, Launch } from '../src/jobs/backend'
+import { createOrca } from '../src/orca'
 
 const owner: Actor = { id: 'owner', scopes: ['read', 'dispatch', 'approval'], allowed: () => true }
 const outsider: Actor = { ...owner, id: 'other' }
@@ -135,6 +136,73 @@ test('worktree locks, bounded host concurrency, independent hosts and cancellati
   await until(() => f.launches.length === 4)
   assert.equal(f.launches[3].jobId, second.jobId)
   assert.equal(j.counts().active, 3)
+})
+test('inactive terminals free capacity only after matching reads and keep conflicting work fenced', async (t) => {
+  const f = fixture()
+  const now = t.mock.method(Date, 'now')
+  let clock = Date.now()
+  now.mock.mockImplementation(() => clock)
+  f.ctx.parallelism = () => 1
+  let state = 'done',
+    reads = 0
+  f.ctx.orca.host.call = async (method: string) => {
+    if (method === 'workspace.list') return { workspaces: [f.branch] }
+    if (method === 'terminal.list') return { terminals: [] }
+    reads++
+    const id = f.launches[0].jobId
+    return { agents: state === 'absent' ? [] : [{ agent: 'codex', sessionId: id, terminalId: id, state }] }
+  }
+  f.backend.monitor = (await createOrca(f.ctx, async () => assert.fail())).monitor
+  let jobs = await f.open()
+  t.after(() => jobs.close())
+  const { jobId } = await jobs.call('agent_start', { ...task, mode: 'terminal' })
+  await until(async () => (await jobs.status(jobId)).state === 'running')
+  const blocked = await jobs.call('agent_start', task)
+  const other = await jobs.call('agent_start', { ...task, workspaceId: 'other' })
+  async function poll() {
+    const prev = reads
+    jobs.poll()
+    await until(() => reads > prev)
+    await delay(15)
+  }
+  await poll()
+  assert.equal((await jobs.status(other.jobId)).state, 'queued')
+  state = 'working'
+  clock += 6000
+  await poll()
+  state = 'done'
+  await poll()
+  assert.equal(f.launches.length, 1)
+  clock += 6000
+  await poll()
+  await until(async () => (await jobs.status(other.jobId)).state === 'running')
+  const idle = await jobs.status(jobId)
+  assert.equal(idle.state, 'unknown')
+  assert.equal(idle.inactiveTerminal, 'done')
+  assert.equal(idle.workspaceReserved, true)
+  assert.equal(f.published.length, 0)
+  assert.equal((await jobs.status(blocked.jobId)).state, 'queued')
+  await jobs.close()
+  state = 'absent'
+  jobs = await f.open()
+  await delay(25)
+  assert.equal((await jobs.status(jobId)).inactiveTerminal, undefined)
+  clock += 6000
+  await poll()
+  assert.equal((await jobs.status(jobId)).inactiveTerminal, 'absent')
+  const args = { jobId, terminalId: jobId, confirmedStopped: true }
+  await assert.rejects(jobs.call('job_release', args, outsider), { code: 'NOT_FOUND' })
+  await assert.rejects(jobs.call('job_release', { ...args, terminalId: 'other' }), { code: 'CONFLICT' })
+  state = 'working'
+  await assert.rejects(jobs.call('job_release', args), { code: 'CONFLICT' })
+  state = 'absent'
+  f.ctx.parallelism = () => 2
+  const release = await jobs.call('job_release', args)
+  assert.equal(release.state, 'unknown')
+  assert.equal(release.workspaceReserved, false)
+  await until(async () => (await jobs.status(blocked.jobId)).state === 'running')
+  await assert.rejects(jobs.call('job_release', args), { code: 'CONFLICT' })
+  assert.equal(f.published.length, 0)
 })
 test('approval is bound to actor, action, allowed choice, expiry and durable claim', async (t) => {
   const f = fixture()
