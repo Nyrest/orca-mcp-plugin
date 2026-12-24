@@ -1,4 +1,4 @@
-import { Fault, type Actor, type Context } from '../types'
+import { Fault, UnconfirmedWrite, type Actor, type Context } from '../types'
 import type { Backend, Launch, Observation, Receipt } from '../jobs/backend'
 import { safe, unknown, type Cli, type Row } from './cli'
 import { Route, type Target, tree, tracked, rows, unique, deny, unsupported } from './route'
@@ -60,9 +60,33 @@ export async function inspect(r: Route, t: Target, id: string) {
     deny()
   return detail
 }
-async function sendChat(r: Route, t: Target, sessionId: string, prompt: string, now = false) {
+async function sendChat(
+  r: Route,
+  t: Launch,
+  sessionId: string,
+  prompt: string,
+  action: 'reuse' | 'send' | 'steer',
+) {
+  const agent = (await r.linkedAgents(t, sessionId)).agents[0]
+  if (!agent)
+    throw new Fault('DENIED', 'Select an accessible orcaSessionId from session_list in this workspace.')
+  if (agent.agent !== t.provider || agent.kind !== 'chat')
+    throw new Fault('INVALID_INPUT', 'Select an Orca chat from session_list for this provider.')
+  if (action === 'reuse' && agent.state !== 'done')
+    throw new Fault('BUSY', 'Wait for the chat to finish before reuse.')
+  if (action !== 'reuse' && agent.state !== 'working')
+    throw new Fault(
+      'CONFLICT',
+      agent.state === 'done'
+        ? 'Chat has ended. Confirm the session before explicit reuse.'
+        : 'Review the pending action in Orca before sending another message.',
+    )
+  const args = ['agent', 'send', safe(sessionId), safe(prompt), ...(action === 'steer' ? ['--now'] : [])]
   await r.session(t, sessionId, true)
-  const sent = await r.cli(['agent', 'send', safe(sessionId), safe(prompt), ...(now ? ['--now'] : [])], true)
+  if (agent.providerSessionId) await r.session(t, agent.providerSessionId, true)
+  const sent = await r.cli(args, true)
+  if (sent.status === 'refused')
+    throw new Fault('REFUSED', 'Orca refused the message before starting a turn.')
   if (sent.status !== 'accepted' || sent.receipt?.orcaSessionId !== sessionId) throw unknown()
   return {
     sessionId,
@@ -185,12 +209,13 @@ export function backend(ctx: Context, exec: Cli): Backend {
       }
       if (t.strategy === 'reuse') {
         if (!t.sessionId || t.mode !== 'chat' || t.model || t.effort) return unsupported()
-        const agent = unique(await r.agents(t), t.sessionId, 'orcaSessionId')
-        await r.session(t, t.sessionId)
-        if (agent.agent !== t.provider || agent.kind !== 'chat')
-          throw new Fault('INVALID_INPUT', 'Select an Orca chat from session_list for this provider.')
-        if (agent.state !== 'done') throw new Fault('BUSY', 'Wait for the chat to finish before reuse.')
-        return sendChat(r, t, t.sessionId, t.prompt)
+        try {
+          return await sendChat(r, t, t.sessionId, t.prompt, 'reuse')
+        } catch (error) {
+          if (error instanceof UnconfirmedWrite)
+            await save({ chatId: t.sessionId, sessionId: t.sessionId, turnId: error.requestId })
+          throw error
+        }
       }
       if (t.mode === 'terminal' && !t.model && !t.effort && r.has('agent.launch')) {
         const v = await r.native(
@@ -234,12 +259,28 @@ export function backend(ctx: Context, exec: Cli): Backend {
       if (t.mode === 'tracked') return monitorWorker(r, t, p)
       await r.workspace(t)
       if (p.turnId) {
+        if (!p.chatId || p.sessionId !== p.chatId) return deny()
+        await r.session(t, p.chatId)
         const w = await r.cli(['agent', 'wait', p.turnId, '--timeout', '1'])
-        if (w.status === 'done')
-          return {
-            state:
-              w.outcome === 'success' ? 'completed' : w.outcome === 'interrupted' ? 'interrupted' : 'failed',
+        if ((w.requestId && w.requestId !== p.turnId) || (w.orcaSessionId && w.orcaSessionId !== p.chatId))
+          return deny()
+        if (w.status === 'done') {
+          switch (w.outcome) {
+            case 'success':
+              return { state: 'completed' }
+            case 'interruption':
+            case 'interrupted':
+              return { state: 'interrupted' }
+            case 'cancellation':
+            case 'cancelled':
+              return { state: 'cancelled' }
+            case 'failure':
+            case 'failed':
+              return { state: 'failed' }
+            default:
+              return { state: 'unknown' }
           }
+        }
         if (w.status === 'timed_out')
           return {
             state:
@@ -251,10 +292,10 @@ export function backend(ctx: Context, exec: Cli): Backend {
                     ? 'waiting'
                     : 'running',
           }
-        return { state: w.status === 'refused' ? 'failed' : 'unknown' }
+        return { state: ['refused', 'fenced'].includes(w.status) ? 'failed' : 'unknown' }
       }
       const agent = p.chatId
-        ? (await r.agents(t)).find((x) => x.orcaSessionId === p.chatId)
+        ? (await r.linkedAgents(t, p.chatId)).agents[0]
         : rows((await r.native('agents.list', { workspaceId: t.workspaceId })).agents).find(
             (x) => x.terminalId === p.terminalId,
           )
@@ -316,10 +357,9 @@ export function backend(ctx: Context, exec: Cli): Backend {
           return
         }
       }
-      if (p.chatId && prompt) {
-        unique(await r.agents(t), p.chatId, 'orcaSessionId')
-        await sendChat(r, t, p.chatId, prompt, action === 'steer')
-        return
+      if (p.chatId && prompt && (action === 'send' || action === 'steer')) {
+        if (p.sessionId !== p.chatId || t.mode !== 'chat') return deny()
+        return sendChat(r, t, p.chatId, prompt, action)
       }
       if (p.terminalId) {
         await r.session(t, 'terminal:' + p.terminalId)

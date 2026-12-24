@@ -30710,7 +30710,7 @@ var orca_plugin_default = {
   manifestVersion: 2,
   id: "mcp-bridge",
   name: "MCP Server for Orca",
-  version: "0.5.5",
+  version: "0.5.6",
   license: "MIT",
   repository: "https://github.com/Nyrest/orca-mcp-plugin",
   description: "Start coding tasks, check progress and read results from ChatGPT or another MCP client.",
@@ -31132,12 +31132,19 @@ var Fault = class extends Error {
   retryable;
   recovery;
 };
+var UnconfirmedWrite = class extends Fault {
+  constructor(requestId) {
+    super("OUTCOME_UNKNOWN", "Orca did not confirm the write. Check the original request before retrying.");
+    this.requestId = requestId;
+  }
+  requestId;
+};
 
 // src/orca/cli.ts
 var envelope = external_exports.object({
   ok: external_exports.boolean(),
   result: external_exports.record(external_exports.string(), external_exports.unknown()).optional(),
-  error: external_exports.object({ code: external_exports.string() }).optional()
+  error: external_exports.object({ code: external_exports.string(), data: external_exports.unknown().optional() }).optional()
 });
 function binary2() {
   const name = process.platform === "win32" ? "orca.exe" : "orca";
@@ -31169,6 +31176,10 @@ function parse3(text, write) {
   const data = envelope.parse(JSON.parse(text));
   if (data.ok && data.result) return data.result;
   const code = data.error?.code.toLowerCase() || "";
+  if (write && code === "operation_unknown") {
+    const detail = external_exports.object({ requestId: external_exports.uuid() }).safeParse(data.error?.data);
+    if (detail.success) throw new UnconfirmedWrite(detail.data.requestId);
+  }
   if (/denied|forbidden|not_permitted|unauthorized/.test(code))
     throw new Fault("DENIED", "Orca refused access.");
   if (/unsupported|unknown_command/.test(code))
@@ -36900,7 +36911,16 @@ function listener(o) {
         const parsed = t.schema.safeParse(
           o.store && acceptsRef(t) ? await resolveTarget(o.store, principal, input2) : input2
         );
-        if (!parsed.success)
+        if (!parsed.success) {
+          if (parsed.error.issues.some(
+            (i2) => i2.path[0] === "jobId" && i2.code === "invalid_format" && i2.format === "uuid"
+          ))
+            throw new Fault(
+              "INVALID_IDENTIFIER_TYPE",
+              "jobId requires an MCP job UUID.",
+              false,
+              "Use job_list for jobs or session_list for UI chats. Do not convert @dev- handles or session IDs to UUIDs."
+            );
           throw new Fault(
             parsed.error.issues.some(
               (i2) => i2.code === "custom" && i2.params?.code === "INVALID_IDENTIFIER_TYPE"
@@ -36909,6 +36929,7 @@ function listener(o) {
             false,
             "Check tools/list for the input schema."
           );
+        }
         const result = await t.run(parsed.data, principal, AbortSignal.any([extra.signal, o.signal]));
         if (o.store && t.name === "workspace_list") await addReferences(o.store, principal, result);
         if (t.scope !== "read" || /session_|terminal_|worker_read|job_result/.test(t.name))
@@ -37909,23 +37930,37 @@ var Route = class {
       truncated: !!list2.truncated
     };
   }
-  async agents(t) {
-    return (await this.conversations(t)).agents;
-  }
   async conversations(t) {
     if (this.ssh) return unsupported("Native chats cannot be addressed via an SSH environment.");
+    const rawId = t.workspaceId.startsWith("identity:") ? await this.rawWorktree(t) : t.workspaceId;
     const r = await this.cli(["agent", "list", ...tree(t)]);
-    const authorized = rows(r.agents).filter((x2) => x2.hostId === "local" && x2.orcaSessionId);
-    const result = (rawId) => ({
+    const authorized = rows(r.agents).filter(
+      (x2) => x2.hostId === "local" && typeof x2.orcaSessionId === "string" && x2.orcaSessionId.trim()
+    );
+    return {
       agents: authorized.filter((x2) => x2.worktreeId === rawId),
       truncated: !!r.truncated
-    });
-    if (!t.workspaceId.startsWith("identity:")) return result(t.workspaceId);
+    };
+  }
+  async rawWorktree(t) {
     const w = await this.workspace(t);
     const { worktree } = await this.cli(["worktree", "show", ...tree(t)]);
-    if (worktree?.hostId !== "local" || !w.path || worktree.path !== w.path || typeof worktree.id !== "string" || !worktree.id || worktree.projectId !== t.projectId && !(worktree.repoId === t.projectId && worktree.projectId === "repo:" + t.projectId))
+    if (worktree?.hostId !== "local" || !w.path || worktree.path !== w.path || typeof worktree.id !== "string" || !worktree.id.trim() || worktree.identity != null && ("identity:" + worktree.identity.key !== t.workspaceId || worktree.identity.executionHostId !== "local"))
       return deny2();
-    return result(worktree.id);
+    if (worktree.projectId !== t.projectId) {
+      if (worktree.repoId !== t.projectId) return deny2();
+      if (worktree.projectId !== "repo:" + t.projectId) {
+        if (!worktree.identity || typeof worktree.projectHostSetupId !== "string" || !worktree.projectHostSetupId.trim() || typeof worktree.projectId !== "string" || !worktree.projectId.trim())
+          return deny2();
+        const setup = unique(
+          rows((await this.cli(["project", "setups"])).setups),
+          worktree.projectHostSetupId
+        );
+        if (setup.hostId !== "local" || setup.repoId !== t.projectId || setup.projectId !== worktree.projectId)
+          return deny2();
+      }
+    }
+    return worktree.id;
   }
   async visible(t, ...ids) {
     try {
@@ -37938,8 +37973,9 @@ var Route = class {
   }
   // CLI conversation IDs and provider history IDs have separate namespaces.
   // Join only through an exact, live terminal identity in the scoped workspace.
-  async linkedAgents(t) {
-    const { agents, truncated } = await this.conversations(t);
+  async linkedAgents(t, exactId) {
+    const { agents: all, truncated } = await this.conversations(t);
+    const agents = exactId === void 0 ? all : all.filter((x2) => x2.orcaSessionId === exactId);
     const terminals = agents.some((x2) => x2.kind === "terminal" && x2.paneKey) && this.has("agents.list");
     const runtime = terminals ? rows((await this.cli(["terminal", "list", ...tree(t)])).terminals) : [];
     const native2 = terminals ? rows((await this.native("agents.list", { workspaceId: t.workspaceId })).agents) : [];
@@ -37953,7 +37989,11 @@ var Route = class {
       const terminalId = candidates[0]?.handle;
       const sessions = terminalId ? native2.filter((x2) => x2.terminalId === terminalId && x2.agent === agent.agent) : [];
       if (sessions.length > 1) continue;
+      if (sessions[0]?.sessionId && agent.providerSessionId && sessions[0].sessionId !== agent.providerSessionId)
+        continue;
       const providerSessionId = sessions[0]?.sessionId ?? agent.providerSessionId;
+      if (providerSessionId != null && (typeof providerSessionId !== "string" || !providerSessionId.trim()))
+        continue;
       if (await this.visible(t, agent.orcaSessionId, providerSessionId, terminalId && "terminal:" + terminalId))
         visible2.push({ ...agent, providerSessionId });
     }
@@ -38045,9 +38085,25 @@ async function inspect(r, t, id4) {
     deny2();
   return detail;
 }
-async function sendChat(r, t, sessionId, prompt, now = false) {
+async function sendChat(r, t, sessionId, prompt, action2) {
+  const agent = (await r.linkedAgents(t, sessionId)).agents[0];
+  if (!agent)
+    throw new Fault("DENIED", "Select an accessible orcaSessionId from session_list in this workspace.");
+  if (agent.agent !== t.provider || agent.kind !== "chat")
+    throw new Fault("INVALID_INPUT", "Select an Orca chat from session_list for this provider.");
+  if (action2 === "reuse" && agent.state !== "done")
+    throw new Fault("BUSY", "Wait for the chat to finish before reuse.");
+  if (action2 !== "reuse" && agent.state !== "working")
+    throw new Fault(
+      "CONFLICT",
+      agent.state === "done" ? "Chat has ended. Confirm the session before explicit reuse." : "Review the pending action in Orca before sending another message."
+    );
+  const args = ["agent", "send", safe(sessionId), safe(prompt), ...action2 === "steer" ? ["--now"] : []];
   await r.session(t, sessionId, true);
-  const sent = await r.cli(["agent", "send", safe(sessionId), safe(prompt), ...now ? ["--now"] : []], true);
+  if (agent.providerSessionId) await r.session(t, agent.providerSessionId, true);
+  const sent = await r.cli(args, true);
+  if (sent.status === "refused")
+    throw new Fault("REFUSED", "Orca refused the message before starting a turn.");
   if (sent.status !== "accepted" || sent.receipt?.orcaSessionId !== sessionId) throw unknown2();
   return {
     sessionId,
@@ -38165,12 +38221,13 @@ function backend(ctx, exec) {
       }
       if (t.strategy === "reuse") {
         if (!t.sessionId || t.mode !== "chat" || t.model || t.effort) return unsupported();
-        const agent = unique(await r.agents(t), t.sessionId, "orcaSessionId");
-        await r.session(t, t.sessionId);
-        if (agent.agent !== t.provider || agent.kind !== "chat")
-          throw new Fault("INVALID_INPUT", "Select an Orca chat from session_list for this provider.");
-        if (agent.state !== "done") throw new Fault("BUSY", "Wait for the chat to finish before reuse.");
-        return sendChat(r, t, t.sessionId, t.prompt);
+        try {
+          return await sendChat(r, t, t.sessionId, t.prompt, "reuse");
+        } catch (error62) {
+          if (error62 instanceof UnconfirmedWrite)
+            await save({ chatId: t.sessionId, sessionId: t.sessionId, turnId: error62.requestId });
+          throw error62;
+        }
       }
       if (t.mode === "terminal" && !t.model && !t.effort && r.has("agent.launch")) {
         const v = await r.native(
@@ -38212,18 +38269,35 @@ function backend(ctx, exec) {
       if (t.mode === "tracked") return monitorWorker(r, t, p);
       await r.workspace(t);
       if (p.turnId) {
+        if (!p.chatId || p.sessionId !== p.chatId) return deny2();
+        await r.session(t, p.chatId);
         const w = await r.cli(["agent", "wait", p.turnId, "--timeout", "1"]);
-        if (w.status === "done")
-          return {
-            state: w.outcome === "success" ? "completed" : w.outcome === "interrupted" ? "interrupted" : "failed"
-          };
+        if (w.requestId && w.requestId !== p.turnId || w.orcaSessionId && w.orcaSessionId !== p.chatId)
+          return deny2();
+        if (w.status === "done") {
+          switch (w.outcome) {
+            case "success":
+              return { state: "completed" };
+            case "interruption":
+            case "interrupted":
+              return { state: "interrupted" };
+            case "cancellation":
+            case "cancelled":
+              return { state: "cancelled" };
+            case "failure":
+            case "failed":
+              return { state: "failed" };
+            default:
+              return { state: "unknown" };
+          }
+        }
         if (w.status === "timed_out")
           return {
             state: w.blockedOn === "question" ? "question" : w.blockedOn === "permission" ? "approval_required" : w.blockedOn ? "waiting" : "running"
           };
-        return { state: w.status === "refused" ? "failed" : "unknown" };
+        return { state: ["refused", "fenced"].includes(w.status) ? "failed" : "unknown" };
       }
-      const agent = p.chatId ? (await r.agents(t)).find((x2) => x2.orcaSessionId === p.chatId) : rows((await r.native("agents.list", { workspaceId: t.workspaceId })).agents).find(
+      const agent = p.chatId ? (await r.linkedAgents(t, p.chatId)).agents[0] : rows((await r.native("agents.list", { workspaceId: t.workspaceId })).agents).find(
         (x2) => x2.terminalId === p.terminalId
       );
       if (!agent) return { state: "unknown" };
@@ -38279,10 +38353,9 @@ function backend(ctx, exec) {
           return;
         }
       }
-      if (p.chatId && prompt) {
-        unique(await r.agents(t), p.chatId, "orcaSessionId");
-        await sendChat(r, t, p.chatId, prompt, action2 === "steer");
-        return;
+      if (p.chatId && prompt && (action2 === "send" || action2 === "steer")) {
+        if (p.sessionId !== p.chatId || t.mode !== "chat") return deny2();
+        return sendChat(r, t, p.chatId, prompt, action2);
       }
       if (p.terminalId) {
         await r.session(t, "terminal:" + p.terminalId);
@@ -38339,8 +38412,11 @@ function capabilities(r, agent, resume = false) {
   };
 }
 async function historyReferences(r, t, w, data, history) {
+  const entries = data.filter(
+    ({ agent, sessionId }) => id2.safeParse(agent).success && agent.trim() && id2.safeParse(sessionId).success && sessionId.trim()
+  );
   let agents = [];
-  if (!r.ssh && data.length) {
+  if (!r.ssh && entries.length) {
     try {
       agents = (await r.linkedAgents(t)).agents;
     } catch (error62) {
@@ -38348,9 +38424,9 @@ async function historyReferences(r, t, w, data, history) {
     }
   }
   const results = [];
-  for (const row of data) {
+  for (const row of entries) {
     const { agent: provider, sessionId: providerSessionId } = row;
-    if (!providerSessionId || !provider || !await r.visible(t, providerSessionId)) continue;
+    if (!await r.visible(t, providerSessionId)) continue;
     const matches3 = agents.filter((x2) => x2.agent === provider && x2.providerSessionId === providerSessionId);
     const linked = matches3.length === 1 ? matches3[0] : void 0;
     const candidates = history.filter((x2) => x2.sessionId === providerSessionId);
@@ -38527,7 +38603,7 @@ async function createOrca(ctx, exec = cli(ctx.signal)) {
   );
   add(
     "agent_list",
-    "List workspace agent statuses. Native sessionId is a providerSessionId.",
+    "List runtime statuses. Native sessionId is a nullable providerSessionId. Use session_list to find UI chats even when this ID is null.",
     { ...workspace, ...page },
     async (r, t) => {
       if (!r.has("agents.list")) return slice("agents", (await r.linkedAgents(t)).agents, t);
@@ -38541,10 +38617,14 @@ async function createOrca(ctx, exec = cli(ctx.signal)) {
   );
   add(
     "session_list",
-    "List workspace chats and terminal agents reported by Orca with unique, accessible orcaSessionIds. Use these IDs for session_read or idle chat reuse.",
-    { ...workspace, ...page },
+    "Find Orca sessions including UI chats, optionally by exact orcaSessionId. Confirm with session_read. Only capabilities.reuse=true allows agent_start with mode=chat and strategy=reuse. Never select by title.",
+    {
+      ...workspace,
+      ...page,
+      orcaSessionId: id2.optional().describe("Exact ID from Orca, without conversion.")
+    },
     async (r, t) => {
-      const { agents, truncated } = await r.linkedAgents(t);
+      const { agents, truncated } = await r.linkedAgents(t, t.orcaSessionId);
       return slice(
         "sessions",
         agents.map((x2) => ({
@@ -38613,7 +38693,7 @@ async function createOrca(ctx, exec = cli(ctx.signal)) {
         throw new Fault("INVALID_INPUT", "Conflicting orcaSessionId and sessionId.");
       const sessionId = t.orcaSessionId ?? t.sessionId;
       if (!sessionId) throw new Fault("INVALID_INPUT", "Provide orcaSessionId from session_list.");
-      const { agents } = await r.linkedAgents(t);
+      const { agents } = await r.linkedAgents(t, sessionId);
       const agent = agents.find((x2) => x2.orcaSessionId === sessionId);
       if (!agent) {
         if (r.has("agent.listSessions") && (await r.sessions(t)).some((x2) => x2.sessionId === sessionId) && await r.visible(t, sessionId))
@@ -38800,7 +38880,13 @@ var finished = (job) => ["completed", "failed", "interrupted", "cancelled"].incl
 var visible = (j, a) => j.owner === a.id && a.allowed(j.input.hostId, j.input.projectId);
 function find(s, id4, a) {
   const j = s.jobs.find((j2) => j2.input.jobId === id4 && visible(j2, a));
-  if (!j) throw new Fault("NOT_FOUND", "No accessible job with that ID.");
+  if (!j)
+    throw new Fault(
+      "NOT_FOUND",
+      "No accessible job with that ID.",
+      false,
+      "Use the original UUID from job_list. For UI chats confirm the exact orcaSessionId via session_list. Never convert external handles."
+    );
   return j;
 }
 function view(j) {
@@ -38816,6 +38902,7 @@ function view(j) {
     effort,
     mode,
     ...j.receipt,
+    ...j.pendingTurns?.length && { pendingTurns: j.pendingTurns.length },
     ...mode === "chat" && j.receipt?.sessionId && { orcaSessionId: j.receipt.sessionId },
     ...mode === "terminal" && j.receipt?.sessionId && { providerSessionId: j.receipt.sessionId },
     state: j.state,
@@ -38928,6 +39015,9 @@ async function workspace2(ctx, id4) {
 }
 async function createEngine(ctx, backend2) {
   const db = await ledger(ctx);
+  await db.tx((s) => {
+    for (const j of s.jobs) if (j.control === "message") j.control = void 0;
+  });
   const working = /* @__PURE__ */ new Set();
   const tasks = /* @__PURE__ */ new Set();
   let stopped = false;
@@ -38987,6 +39077,7 @@ async function createEngine(ctx, backend2) {
       await db.tx((s) => {
         const row = current(s, input2.jobId);
         if (finished(row)) return;
+        if (!launch && (row.control === "message" || row.receipt?.turnId !== j.receipt?.turnId)) return;
         health(s, input2.hostId, true);
         if (observed.state === "unknown" && row.state !== "launching" && row.state !== "unknown") {
           if (observed.receipt) row.receipt = { ...row.receipt, ...observed.receipt };
@@ -38996,6 +39087,17 @@ async function createEngine(ctx, backend2) {
         }
         row.error = observed.state === "unknown" ? "OUTCOME_UNKNOWN" : void 0;
         row.errorMessage = void 0;
+        if (!launch && ["completed", "failed", "interrupted", "cancelled"].includes(observed.state)) {
+          if (observed.state === "failed" || observed.state === "interrupted" || observed.state === "cancelled")
+            row.priorFailure ??= observed.state;
+          const next = row.pendingTurns?.shift();
+          if (next) {
+            transition(s, row, { state: "running", receipt: { turnId: next } });
+            return;
+          }
+          if (row.priorFailure && observed.state === "completed")
+            return transition(s, row, { state: row.priorFailure });
+        }
         if (launch) row.input.prompt = "";
         if (launch && row.state !== "launching") row.receipt = { ...row.receipt, ...observed.receipt };
         else transition(s, row, observed);
@@ -39245,7 +39347,11 @@ var start = external_exports.strictObject({
     if (x2.prompt) issue2("prompt", "Omit prompt when resuming a terminal.");
   } else if (!x2.prompt) issue2("prompt", "Provide a prompt for new jobs and chat turns.");
 });
-var handle = external_exports.strictObject({ jobId: external_exports.uuid() });
+var handle = external_exports.strictObject({
+  jobId: external_exports.uuid().describe(
+    "MCP job UUID returned by agent_start, agent_followup or job_list. Never convert @dev- handles or session IDs."
+  )
+});
 var page2 = external_exports.strictObject({
   offset: external_exports.int().nonnegative().default(0),
   limit: external_exports.int().min(1).max(50).default(10)
@@ -39330,7 +39436,7 @@ async function createJobs(ctx, backend2) {
       name: "agent_start",
       scope: "dispatch",
       schema: start,
-      description: "Queue work and return a jobId. Use orcaSessionId for chat reuse, providerSessionId for terminal resume, or runId and taskId to dispatch a tracked task. Check job_status for runtime validation.",
+      description: "Queue work and return a jobId. To message a confirmed idle UI chat, pass mode=chat, strategy=reuse, exact orcaSessionId and provider from session_list, prompt and a stable idempotencyKey. Omit model and effort. Fresh and auto can open chats. Use providerSessionId for terminal resume or runId and taskId for tracked work. Check job_status.",
       run: enqueue
     },
     {
@@ -39372,7 +39478,7 @@ async function createJobs(ctx, backend2) {
     {
       name: "job_status",
       scope: "read",
-      description: "Get the current durable job state, selected strategy and runtime IDs.",
+      description: "Get state, strategy and runtime IDs for your MCP job UUID. For UI chats or external handles use session_list to confirm the Orca session first.",
       schema: handle,
       async run(x2, a) {
         return view(find(db.read(), x2.jobId, a));
@@ -39381,7 +39487,7 @@ async function createJobs(ctx, backend2) {
     {
       name: "job_list",
       scope: "read",
-      description: "List your jobs, newest first.",
+      description: "List your MCP jobs, newest first. UI-created sessions appear in session_list even if job_list is empty.",
       schema: page2,
       async run(x2, a) {
         const rows2 = db.read().jobs.filter((j) => visible(j, a)).reverse();
@@ -39406,6 +39512,9 @@ async function createJobs(ctx, backend2) {
         return {
           ...view(j),
           result: j.result?.slice(x2.offset, end) ?? null,
+          ...j.state === "completed" && j.receipt?.chatId && !j.result && {
+            resultHint: "Orca confirmed completion without a turn-specific excerpt. Use session_read with this workspace and orcaSessionId. The newest reply may belong to another turn."
+          },
           truncated: more || !!j.truncated,
           nextOffset: more ? end : void 0
         };
@@ -39462,33 +39571,89 @@ async function createJobs(ctx, backend2) {
     tools.push({
       name: isMessage ? "agent_message" : "job_" + action2,
       scope: "dispatch",
-      description: isMessage ? "Send a message or steer a running agent where supported. Never writes terminal input." : action2 === "interrupt" ? "Send an interrupt to a running terminal agent without closing its terminal. Check job_status for an interrupted outcome. Resume depends on provider history." : "Cancel a queued job, stop a tracked worker or close its agent terminal. Check job_status for confirmation. Cancellation does not undo edits.",
-      schema: isMessage ? handle.extend({ prompt: message, mode: external_exports.enum(["send", "steer"]).default("send") }) : handle,
+      description: isMessage ? "Send or steer a running MCP job by jobId. Use the same idempotencyKey on retries. Submitted means accepted, not completed. For an idle UI chat use agent_start with mode=chat, strategy=reuse and its exact orcaSessionId. Never writes terminal input." : action2 === "interrupt" ? "Send an interrupt to a running terminal agent without closing its terminal. Check job_status for an interrupted outcome. Resume depends on provider history." : "Cancel a queued job, stop a tracked worker or close its agent terminal. Check job_status for confirmation. Cancellation does not undo edits.",
+      schema: isMessage ? handle.extend({
+        prompt: message,
+        mode: external_exports.enum(["send", "steer"]).default("send"),
+        idempotencyKey: key2
+      }) : handle,
       async run(x2, a) {
-        const j = await db.tx((s) => {
+        const messageKey = isMessage && x2.idempotencyKey ? digest4(x2.idempotencyKey) : void 0;
+        const fingerprint = messageKey ? digest4([x2.mode, x2.prompt]) : "";
+        const reservation = await db.tx((s) => {
           const job = find(s, x2.jobId, a);
+          const previous = messageKey && job.messages?.[messageKey];
+          if (previous) {
+            if (previous.fingerprint !== fingerprint)
+              throw new Fault("CONFLICT", "Message key already used with different arguments.");
+            if (!previous.submitted)
+              throw new Fault(
+                "OUTCOME_UNKNOWN",
+                "The original send is pending or unconfirmed. No duplicate sent.",
+                false,
+                "Inspect the chat or worker before sending anything else."
+              );
+            return { job, replay: previous };
+          }
           if (finished(job) || job.control)
             throw new Fault("CONFLICT", "Job ended or already has a pending control.");
           if (action2 === "cancel" && job.state === "queued") {
             transition(s, job, { state: "cancelled" });
-            return job;
+            return { job };
           }
           if (!isMessage && job.input.mode === "terminal" && !a.scopes.includes("terminal"))
             throw new Fault("DENIED", "Terminal control requires terminal permission.");
-          if (!job.receipt || ["launching", "unknown"].includes(job.state))
+          if (!job.receipt || ["launching", "unknown"].includes(job.state) || isMessage && job.error)
             throw new Fault("OUTCOME_UNKNOWN", "Wait for a confirmed receipt before controlling the agent.");
-          if (!isMessage) job.control = action2;
-          return job;
+          job.control = action2;
+          if (messageKey) (job.messages ??= {})[messageKey] = { fingerprint, submitted: false };
+          return { job };
         });
+        const { job: j, replay } = reservation;
+        if (replay) return { jobId: x2.jobId, submitted: true, turnId: replay.turnId };
         db.kick();
         if (finished(j)) return view(j);
+        const settleMessage = async (submitted, turnId, rejected = false) => {
+          await db.tx((s) => {
+            const job = find(s, x2.jobId, a);
+            job.control = void 0;
+            if (messageKey) {
+              if (rejected) delete job.messages[messageKey];
+              else job.messages[messageKey] = { fingerprint, submitted, turnId };
+            }
+            if (turnId && job.receipt?.chatId) {
+              if (!job.receipt.turnId) job.receipt.turnId = turnId;
+              else if (job.receipt.turnId !== turnId && !job.pendingTurns?.includes(turnId))
+                (job.pendingTurns ??= []).push(turnId);
+            }
+          });
+        };
         try {
-          await backend2.control(j.input, j.receipt, isMessage ? x2.mode : action2, x2.prompt, a);
+          const receipt = await backend2.control(j.input, j.receipt, isMessage ? x2.mode : action2, x2.prompt, a);
+          if (isMessage) {
+            try {
+              await settleMessage(true, receipt?.turnId);
+            } catch {
+              if (receipt?.turnId) throw new UnconfirmedWrite(receipt.turnId);
+              throw new Fault(
+                "OUTCOME_UNKNOWN",
+                "Message may have been accepted. Inspect the original conversation before retrying."
+              );
+            }
+            return { jobId: x2.jobId, submitted: true, turnId: receipt?.turnId };
+          }
           if (action2 === "cancel" && j.input.mode === "terminal" && j.receipt?.terminalId) {
             await db.tx((s) => transition(s, find(s, x2.jobId, a), { state: "cancelled" }));
             db.kick();
           }
         } catch (err2) {
+          if (isMessage) {
+            await settleMessage(
+              false,
+              err2 instanceof UnconfirmedWrite ? err2.requestId : void 0,
+              err2 instanceof Fault && err2.code !== "OUTCOME_UNKNOWN"
+            );
+          }
           if (!isMessage && err2 instanceof Fault && ["DENIED", "UNSUPPORTED"].includes(err2.code)) {
             await db.tx((s) => {
               find(s, x2.jobId, a).control = void 0;

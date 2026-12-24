@@ -162,7 +162,18 @@ export function listener(o: Options) {
         const parsed = t.schema.safeParse(
           o.store && acceptsRef(t) ? await resolveTarget(o.store, principal, input) : input,
         )
-        if (!parsed.success)
+        if (!parsed.success) {
+          if (
+            parsed.error.issues.some(
+              (i) => i.path[0] === 'jobId' && i.code === 'invalid_format' && i.format === 'uuid',
+            )
+          )
+            throw new Fault(
+              'INVALID_IDENTIFIER_TYPE',
+              'jobId requires an MCP job UUID.',
+              false,
+              'Use job_list for jobs or session_list for UI chats. Do not convert @dev- handles or session IDs to UUIDs.',
+            )
           throw new Fault(
             parsed.error.issues.some(
               (i) => i.code === 'custom' && i.params?.code === 'INVALID_IDENTIFIER_TYPE',
@@ -177,6 +188,7 @@ export function listener(o: Options) {
             false,
             'Check tools/list for the input schema.',
           )
+        }
         const result = await t.run(parsed.data, principal, AbortSignal.any([extra.signal, o.signal]))
         if (o.store && t.name === 'workspace_list') await addReferences(o.store, principal, result)
         if (t.scope !== 'read' || /session_|terminal_|worker_read|job_result/.test(t.name))

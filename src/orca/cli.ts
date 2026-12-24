@@ -2,13 +2,13 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { Fault } from '../types'
+import { Fault, UnconfirmedWrite } from '../types'
 
 export type Row = Record<string, any>
 const envelope = z.object({
   ok: z.boolean(),
   result: z.record(z.string(), z.unknown()).optional(),
-  error: z.object({ code: z.string() }).optional(),
+  error: z.object({ code: z.string(), data: z.unknown().optional() }).optional(),
 })
 export type Cli = (args: string[], write?: boolean, signal?: AbortSignal) => Promise<Row>
 
@@ -44,6 +44,10 @@ export function parse(text: string, write: boolean): Row {
   const data = envelope.parse(JSON.parse(text))
   if (data.ok && data.result) return data.result
   const code = data.error?.code.toLowerCase() || ''
+  if (write && code === 'operation_unknown') {
+    const detail = z.object({ requestId: z.uuid() }).safeParse(data.error?.data)
+    if (detail.success) throw new UnconfirmedWrite(detail.data.requestId)
+  }
   if (/denied|forbidden|not_permitted|unauthorized/.test(code))
     throw new Fault('DENIED', 'Orca refused access.')
   if (/unsupported|unknown_command/.test(code))

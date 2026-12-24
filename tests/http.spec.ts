@@ -82,7 +82,7 @@ test('real SDK streamable HTTP, DCR, redirect, PKCE, scopes, refresh, rotation',
         name: 'echo',
         scope: 'read',
         description: 'Test',
-        schema: z.strictObject({ x: z.string() }),
+        schema: z.strictObject({ x: z.string(), jobId: z.uuid().optional() }),
         run: async (x) => x,
       },
       {
@@ -166,6 +166,13 @@ test('real SDK streamable HTTP, DCR, redirect, PKCE, scopes, refresh, rotation',
   assert.ok(init.result.capabilities.events)
   assert.deepEqual((await (await rpc('events/list', {})).json()).result.events, [])
   assert.equal((await (await rpc('tools/list', {})).json()).result.tools.length, 2)
+  const handle = '@dev-' + 'a'.repeat(32)
+  const invalid = (
+    await (await rpc('tools/call', { name: 'echo', arguments: { x: 'abc', jobId: handle } })).json()
+  ).result
+  assert.equal(invalid.structuredContent.code, 'INVALID_IDENTIFIER_TYPE')
+  assert.match(invalid.structuredContent.recovery, /job_list.*session_list/)
+  assert.ok(!JSON.stringify(invalid).includes(handle))
   assert.equal(
     (await (await rpc('tools/call', { name: 'echo', arguments: { x: 'abc' } })).json()).result
       .structuredContent.x,

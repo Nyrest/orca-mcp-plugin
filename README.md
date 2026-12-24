@@ -53,6 +53,13 @@ Orca reconnects automatically when it starts. You only need the **OpenAI API key
 
 If an agent needs approval, review the request in Orca. For automatic updates in ChatGPT Dots, ask to be notified before starting the task. Delivery depends on your client’s support for notifications.
 
+### Message an existing chat
+
+1. Use `session_list` in the intended workspace, even if `job_list` is empty. Only MCP jobs have a `jobId`. An external mention such as `@dev-…` cannot be converted into a job or session ID.
+2. Confirm the exact `orcaSessionId` with `session_read`. If you only know a title or several chats match, ask for confirmation. A provider history ID is for terminal resume.
+3. For a chat with `capabilities.reuse=true`, call `agent_start` with the same workspace, provider, `mode=chat`, `strategy=reuse`, `orcaSessionId`, prompt and a unique `idempotencyKey`. Omit model and effort. Older clients may use `sessionId` instead of `orcaSessionId`.
+4. Track the returned job with `job_status`. For a running MCP job, use `agent_message` with a new key for each message. Retry with identical arguments and the original key. If delivery is uncertain, check Orca before sending again.
+
 ## 💻 Connect another MCP client
 
 Choose **This computer** or a trusted local network address in the MCP panel. Use **Copy URL** for the server address and **Copy API key** for the client’s Bearer token. This is your **Orca API key**. Local network connections are unencrypted.

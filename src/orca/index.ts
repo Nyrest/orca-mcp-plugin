@@ -47,8 +47,12 @@ function capabilities(r: Route, agent?: Row, resume = false) {
 }
 
 async function historyReferences(r: Route, t: Target, w: Row, data: Row[], history: Row[]) {
+  const entries = data.filter(
+    ({ agent, sessionId }) =>
+      id.safeParse(agent).success && agent.trim() && id.safeParse(sessionId).success && sessionId.trim(),
+  )
   let agents: Row[] = []
-  if (!r.ssh && data.length) {
+  if (!r.ssh && entries.length) {
     try {
       agents = (await r.linkedAgents(t)).agents
     } catch (error) {
@@ -57,9 +61,9 @@ async function historyReferences(r: Route, t: Target, w: Row, data: Row[], histo
     }
   }
   const results: Row[] = []
-  for (const row of data) {
+  for (const row of entries) {
     const { agent: provider, sessionId: providerSessionId } = row
-    if (!providerSessionId || !provider || !(await r.visible(t, providerSessionId))) continue
+    if (!(await r.visible(t, providerSessionId))) continue
     const matches = agents.filter((x) => x.agent === provider && x.providerSessionId === providerSessionId)
     const linked = matches.length === 1 ? matches[0] : undefined
     const candidates = history.filter((x) => x.sessionId === providerSessionId)
@@ -253,7 +257,7 @@ export async function createOrca(ctx: Context, exec = cli(ctx.signal)) {
   )
   add(
     'agent_list',
-    'List workspace agent statuses. Native sessionId is a providerSessionId.',
+    'List runtime statuses. Native sessionId is a nullable providerSessionId. Use session_list to find UI chats even when this ID is null.',
     { ...workspace, ...page },
     async (r, t) => {
       if (!r.has('agents.list')) return slice('agents', (await r.linkedAgents(t)).agents, t)
@@ -267,10 +271,14 @@ export async function createOrca(ctx: Context, exec = cli(ctx.signal)) {
   )
   add(
     'session_list',
-    'List workspace chats and terminal agents reported by Orca with unique, accessible orcaSessionIds. Use these IDs for session_read or idle chat reuse.',
-    { ...workspace, ...page },
+    'Find Orca sessions including UI chats, optionally by exact orcaSessionId. Confirm with session_read. Only capabilities.reuse=true allows agent_start with mode=chat and strategy=reuse. Never select by title.',
+    {
+      ...workspace,
+      ...page,
+      orcaSessionId: id.optional().describe('Exact ID from Orca, without conversion.'),
+    },
     async (r, t) => {
-      const { agents, truncated } = await r.linkedAgents(t)
+      const { agents, truncated } = await r.linkedAgents(t, t.orcaSessionId)
       return slice(
         'sessions',
         agents.map((x) => ({
@@ -341,7 +349,7 @@ export async function createOrca(ctx: Context, exec = cli(ctx.signal)) {
         throw new Fault('INVALID_INPUT', 'Conflicting orcaSessionId and sessionId.')
       const sessionId = t.orcaSessionId ?? t.sessionId
       if (!sessionId) throw new Fault('INVALID_INPUT', 'Provide orcaSessionId from session_list.')
-      const { agents } = await r.linkedAgents(t)
+      const { agents } = await r.linkedAgents(t, sessionId)
       const agent = agents.find((x) => x.orcaSessionId === sessionId)
       if (!agent) {
         if (

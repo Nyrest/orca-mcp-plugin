@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createJobs } from '../src/jobs'
-import { Fault, type Context, type Actor, type Store, type Signal } from '../src/types'
+import { Fault, UnconfirmedWrite, type Context, type Actor, type Store, type Signal } from '../src/types'
 import type { Backend, Launch } from '../src/jobs/backend'
 
 const owner: Actor = { id: 'owner', scopes: ['read', 'dispatch', 'approval'], allowed: () => true }
@@ -387,6 +387,67 @@ test('explicit session IDs and legacy aliases share idempotency keys, with typed
   )
 })
 
+test('message intent survives concurrent retries, an ambiguous response and a restart', async (t) => {
+  const f = fixture()
+  const j = await f.open()
+  const { jobId } = await j.call('agent_start', { ...task, mode: 'chat' })
+  await until(async () => (await j.status(jobId)).state === 'running')
+  const input = { jobId, prompt: 'demo', idempotencyKey: 'send-once' }
+  let count = 0
+  f.backend.control = async () => {
+    count++
+    await delay(15)
+    if (count === 2) throw new Fault('OUTCOME_UNKNOWN', 'lost')
+    return { turnId: 'one' }
+  }
+  const [first, second] = await Promise.allSettled([
+    j.call('agent_message', input),
+    j.call('agent_message', input),
+  ])
+  assert.equal(first.status, 'fulfilled')
+  assert.equal(second.status, 'rejected')
+  assert.equal(count, 1)
+  const uncertain = { ...input, idempotencyKey: 'uncertain' }
+  await assert.rejects(j.call('agent_message', uncertain), { code: 'OUTCOME_UNKNOWN' })
+  await j.close()
+  const reopened = await f.open()
+  t.after(reopened.close)
+  assert.equal((await reopened.call('agent_message', input)).turnId, 'one')
+  await assert.rejects(reopened.call('agent_message', uncertain), { code: 'OUTCOME_UNKNOWN' })
+  await assert.rejects(reopened.call('agent_message', { ...input, prompt: 'changed' }), { code: 'CONFLICT' })
+  await assert.rejects(reopened.call('agent_message', input, outsider), { code: 'NOT_FOUND' })
+  assert.equal(count, 2)
+})
+test('hold the workspace through all chat receipts and recover a pending message after restart', async (t) => {
+  const f = fixture()
+  f.backend.launch = async () => ({ sessionId: 'chat', chatId: 'chat', turnId: 'first' })
+  let n = 0
+  f.backend.control = async () => {
+    if (++n === 1) throw new Fault('OFFLINE', 'read failed before send')
+    if (n === 2) return { turnId: 'second' }
+    throw new UnconfirmedWrite('third')
+  }
+  const j = await f.open()
+  const { jobId } = await j.call('agent_start', { ...task, mode: 'chat' })
+  await until(async () => (await j.status(jobId)).state === 'running')
+  const msg = { jobId, prompt: 'more', idempotencyKey: 'a' }
+  await assert.rejects(j.call('agent_message', msg), { code: 'OFFLINE' })
+  assert.equal((await j.call('agent_message', msg)).turnId, 'second')
+  await assert.rejects(j.call('agent_message', { ...msg, idempotencyKey: 'b' }), { code: 'OUTCOME_UNKNOWN' })
+  const next = await j.call('agent_start', task)
+  await j.close()
+  f.backend.monitor = async () => ({ state: 'completed' })
+  const restored = await f.open()
+  t.after(restored.close)
+  for (const turn of ['second', 'third']) {
+    await until(async () => (await restored.status(jobId)).turnId === turn)
+    assert.equal((await restored.status(next.jobId)).state, 'queued')
+    restored.poll()
+  }
+  await until(async () => (await restored.status(next.jobId)).state === 'running')
+  assert.equal((await restored.status(jobId)).state, 'completed')
+  assert.equal(n, 3)
+})
 test('job_status exposes a precise adapter rejection only to the caller', async (t) => {
   const f = fixture()
   f.backend.launch = async () => {

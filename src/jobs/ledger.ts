@@ -22,6 +22,9 @@ export type Job = {
   approval?: Approval
   claimed?: string[]
   control?: string
+  messages?: Record<string, { fingerprint: string; submitted: boolean; turnId?: string }>
+  pendingTurns?: string[]
+  priorFailure?: 'failed' | 'cancelled' | 'interrupted'
 }
 export type State = { jobs: Job[]; events: Signal[]; hosts: Record<string, boolean> }
 export const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -29,7 +32,13 @@ export const finished = (job: Job) => ['completed', 'failed', 'interrupted', 'ca
 export const visible = (j: Job, a: Actor) => j.owner === a.id && a.allowed(j.input.hostId, j.input.projectId)
 export function find(s: State, id: string, a: Actor) {
   const j = s.jobs.find((j) => j.input.jobId === id && visible(j, a))
-  if (!j) throw new Fault('NOT_FOUND', 'No accessible job with that ID.')
+  if (!j)
+    throw new Fault(
+      'NOT_FOUND',
+      'No accessible job with that ID.',
+      false,
+      'Use the original UUID from job_list. For UI chats confirm the exact orcaSessionId via session_list. Never convert external handles.',
+    )
   return j
 }
 export function view(j: Job) {
@@ -45,6 +54,7 @@ export function view(j: Job) {
     effort,
     mode,
     ...j.receipt,
+    ...(j.pendingTurns?.length && { pendingTurns: j.pendingTurns.length }),
     ...(mode === 'chat' && j.receipt?.sessionId && { orcaSessionId: j.receipt.sessionId }),
     ...(mode === 'terminal' && j.receipt?.sessionId && { providerSessionId: j.receipt.sessionId }),
     state: j.state,

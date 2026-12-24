@@ -60,7 +60,7 @@ export interface Backend {
     action: 'cancel' | 'interrupt' | 'steer' | 'send',
     prompt: string | undefined,
     principal: Actor,
-  ): Promise<void>
+  ): Promise<void | Receipt>
   decide?(
     input: Launch,
     receipt: Receipt,

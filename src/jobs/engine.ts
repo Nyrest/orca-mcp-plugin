@@ -18,6 +18,10 @@ export async function workspace(ctx: Context, id: string) {
 
 export async function createEngine(ctx: Context, backend: Backend) {
   const db = await ledger(ctx)
+  // A stopped process cannot still own a send. Keep its durable deduplication key.
+  await db.tx((s) => {
+    for (const j of s.jobs) if (j.control === 'message') j.control = undefined
+  })
   const working = new Set<string>()
   const tasks = new Set<Promise<unknown>>()
   let stopped = false
@@ -83,6 +87,7 @@ export async function createEngine(ctx: Context, backend: Backend) {
       await db.tx((s) => {
         const row = current(s, input.jobId)
         if (finished(row)) return
+        if (!launch && (row.control === 'message' || row.receipt?.turnId !== j.receipt?.turnId)) return
         health(s, input.hostId, true)
         if (observed.state === 'unknown' && row.state !== 'launching' && row.state !== 'unknown') {
           if (observed.receipt) row.receipt = { ...row.receipt, ...observed.receipt }
@@ -92,6 +97,21 @@ export async function createEngine(ctx: Context, backend: Backend) {
         }
         row.error = observed.state === 'unknown' ? 'OUTCOME_UNKNOWN' : undefined
         row.errorMessage = undefined
+        if (!launch && ['completed', 'failed', 'interrupted', 'cancelled'].includes(observed.state)) {
+          if (
+            observed.state === 'failed' ||
+            observed.state === 'interrupted' ||
+            observed.state === 'cancelled'
+          )
+            row.priorFailure ??= observed.state
+          const next = row.pendingTurns?.shift()
+          if (next) {
+            transition(s, row, { state: 'running', receipt: { turnId: next } })
+            return
+          }
+          if (row.priorFailure && observed.state === 'completed')
+            return transition(s, row, { state: row.priorFailure })
+        }
         if (launch) row.input.prompt = ''
         // A native status update can arrive before the launch receipt.
         if (launch && row.state !== 'launching') row.receipt = { ...row.receipt, ...observed.receipt }

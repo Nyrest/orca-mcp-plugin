@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { Fault, type Actor, type Context, type Tool } from '../types'
+import { Fault, UnconfirmedWrite, type Actor, type Context, type Tool } from '../types'
 import type { Backend, Launch } from './backend'
 import { createEngine, workspace } from './engine'
 import { digest, find, finished, transition, view, visible, type Job, type State } from './ledger'
@@ -82,7 +82,13 @@ const start = z
       if (x.prompt) issue('prompt', 'Omit prompt when resuming a terminal.')
     } else if (!x.prompt) issue('prompt', 'Provide a prompt for new jobs and chat turns.')
   })
-const handle = z.strictObject({ jobId: z.uuid() })
+const handle = z.strictObject({
+  jobId: z
+    .uuid()
+    .describe(
+      'MCP job UUID returned by agent_start, agent_followup or job_list. Never convert @dev- handles or session IDs.',
+    ),
+})
 const page = z.strictObject({
   offset: z.int().nonnegative().default(0),
   limit: z.int().min(1).max(50).default(10),
@@ -191,7 +197,7 @@ export async function createJobs(ctx: Context, backend: Backend) {
       scope: 'dispatch',
       schema: start,
       description:
-        'Queue work and return a jobId. Use orcaSessionId for chat reuse, providerSessionId for terminal resume, or runId and taskId to dispatch a tracked task. Check job_status for runtime validation.',
+        'Queue work and return a jobId. To message a confirmed idle UI chat, pass mode=chat, strategy=reuse, exact orcaSessionId and provider from session_list, prompt and a stable idempotencyKey. Omit model and effort. Fresh and auto can open chats. Use providerSessionId for terminal resume or runId and taskId for tracked work. Check job_status.',
       run: enqueue,
     },
     {
@@ -234,7 +240,8 @@ export async function createJobs(ctx: Context, backend: Backend) {
     {
       name: 'job_status',
       scope: 'read',
-      description: 'Get the current durable job state, selected strategy and runtime IDs.',
+      description:
+        'Get state, strategy and runtime IDs for your MCP job UUID. For UI chats or external handles use session_list to confirm the Orca session first.',
       schema: handle,
       async run(x, a) {
         return view(find(db.read(), x.jobId, a))
@@ -243,7 +250,8 @@ export async function createJobs(ctx: Context, backend: Backend) {
     {
       name: 'job_list',
       scope: 'read',
-      description: 'List your jobs, newest first.',
+      description:
+        'List your MCP jobs, newest first. UI-created sessions appear in session_list even if job_list is empty.',
       schema: page,
       async run(x, a) {
         const rows = db
@@ -272,6 +280,12 @@ export async function createJobs(ctx: Context, backend: Backend) {
         return {
           ...view(j),
           result: j.result?.slice(x.offset, end) ?? null,
+          ...(j.state === 'completed' &&
+            j.receipt?.chatId &&
+            !j.result && {
+              resultHint:
+                'Orca confirmed completion without a turn-specific excerpt. Use session_read with this workspace and orcaSessionId. The newest reply may belong to another turn.',
+            }),
           truncated: more || !!j.truncated,
           nextOffset: more ? end : undefined,
         }
@@ -339,39 +353,96 @@ export async function createJobs(ctx: Context, backend: Backend) {
       name: isMessage ? 'agent_message' : 'job_' + action,
       scope: 'dispatch',
       description: isMessage
-        ? 'Send a message or steer a running agent where supported. Never writes terminal input.'
+        ? 'Send or steer a running MCP job by jobId. Use the same idempotencyKey on retries. Submitted means accepted, not completed. For an idle UI chat use agent_start with mode=chat, strategy=reuse and its exact orcaSessionId. Never writes terminal input.'
         : action === 'interrupt'
           ? 'Send an interrupt to a running terminal agent without closing its terminal. Check job_status for an interrupted outcome. Resume depends on provider history.'
           : 'Cancel a queued job, stop a tracked worker or close its agent terminal. Check job_status for confirmation. Cancellation does not undo edits.',
       schema: isMessage
-        ? handle.extend({ prompt: message, mode: z.enum(['send', 'steer']).default('send') })
+        ? handle.extend({
+            prompt: message,
+            mode: z.enum(['send', 'steer']).default('send'),
+            idempotencyKey: key,
+          })
         : handle,
       async run(x, a) {
-        const j = await db.tx((s) => {
+        const messageKey = isMessage && x.idempotencyKey ? digest(x.idempotencyKey) : undefined
+        const fingerprint = messageKey ? digest([x.mode, x.prompt]) : ''
+        const reservation = await db.tx((s) => {
           const job = find(s, x.jobId, a)
+          const previous = messageKey && job.messages?.[messageKey]
+          if (previous) {
+            if (previous.fingerprint !== fingerprint)
+              throw new Fault('CONFLICT', 'Message key already used with different arguments.')
+            if (!previous.submitted)
+              throw new Fault(
+                'OUTCOME_UNKNOWN',
+                'The original send is pending or unconfirmed. No duplicate sent.',
+                false,
+                'Inspect the chat or worker before sending anything else.',
+              )
+            return { job, replay: previous }
+          }
           if (finished(job) || job.control)
             throw new Fault('CONFLICT', 'Job ended or already has a pending control.')
           if (action === 'cancel' && job.state === 'queued') {
             transition(s, job, { state: 'cancelled' })
-            return job
+            return { job }
           }
           if (!isMessage && job.input.mode === 'terminal' && !a.scopes.includes('terminal'))
             throw new Fault('DENIED', 'Terminal control requires terminal permission.')
-          if (!job.receipt || ['launching', 'unknown'].includes(job.state))
+          if (!job.receipt || ['launching', 'unknown'].includes(job.state) || (isMessage && job.error))
             throw new Fault('OUTCOME_UNKNOWN', 'Wait for a confirmed receipt before controlling the agent.')
-          if (!isMessage) job.control = action
-          return job
+          job.control = action
+          if (messageKey) (job.messages ??= {})[messageKey] = { fingerprint, submitted: false }
+          return { job }
         })
+        const { job: j, replay } = reservation
+        if (replay) return { jobId: x.jobId, submitted: true, turnId: replay.turnId }
         db.kick()
         if (finished(j)) return view(j)
+        const settleMessage = async (submitted: boolean, turnId?: string, rejected = false) => {
+          await db.tx((s) => {
+            const job = find(s, x.jobId, a)
+            job.control = undefined
+            if (messageKey) {
+              if (rejected) delete job.messages![messageKey]
+              else job.messages![messageKey] = { fingerprint, submitted, turnId }
+            }
+            if (turnId && job.receipt?.chatId) {
+              if (!job.receipt.turnId) job.receipt.turnId = turnId
+              else if (job.receipt.turnId !== turnId && !job.pendingTurns?.includes(turnId))
+                (job.pendingTurns ??= []).push(turnId)
+            }
+          })
+        }
         try {
-          await backend.control(j.input, j.receipt!, isMessage ? x.mode : action, x.prompt, a)
+          const receipt = await backend.control(j.input, j.receipt!, isMessage ? x.mode : action, x.prompt, a)
+          if (isMessage) {
+            try {
+              await settleMessage(true, receipt?.turnId)
+            } catch {
+              if (receipt?.turnId) throw new UnconfirmedWrite(receipt.turnId)
+              throw new Fault(
+                'OUTCOME_UNKNOWN',
+                'Message may have been accepted. Inspect the original conversation before retrying.',
+              )
+            }
+            return { jobId: x.jobId, submitted: true, turnId: receipt?.turnId }
+          }
           if (action === 'cancel' && j.input.mode === 'terminal' && j.receipt?.terminalId) {
             // A successful terminal.close confirms the agent was stopped.
             await db.tx((s) => transition(s, find(s, x.jobId, a), { state: 'cancelled' }))
             db.kick()
           }
         } catch (err) {
+          if (isMessage) {
+            // CLI write failures are normalized to OUTCOME_UNKNOWN unless explicitly rejected.
+            await settleMessage(
+              false,
+              err instanceof UnconfirmedWrite ? err.requestId : undefined,
+              err instanceof Fault && err.code !== 'OUTCOME_UNKNOWN',
+            )
+          }
           if (!isMessage && err instanceof Fault && ['DENIED', 'UNSUPPORTED'].includes(err.code)) {
             await db.tx((s) => {
               find(s, x.jobId, a).control = undefined

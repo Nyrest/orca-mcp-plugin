@@ -143,34 +143,60 @@ export class Route {
       truncated: !!list.truncated,
     }
   }
-  async agents(t: Target) {
-    return (await this.conversations(t)).agents
-  }
   async conversations(t: Target) {
     if (this.ssh) return unsupported('Native chats cannot be addressed via an SSH environment.')
+    const rawId = t.workspaceId.startsWith('identity:') ? await this.rawWorktree(t) : t.workspaceId
+    // Read activity last, immediately before a possible send.
     const r = await this.cli(['agent', 'list', ...tree(t)])
     // Orca list rows use raw worktree IDs even for an identity selector.
-    const authorized = rows(r.agents).filter((x) => x.hostId === 'local' && x.orcaSessionId)
-    const result = (rawId: string) => ({
+    const authorized = rows(r.agents).filter(
+      (x) => x.hostId === 'local' && typeof x.orcaSessionId === 'string' && x.orcaSessionId.trim(),
+    )
+    return {
       agents: authorized.filter((x) => x.worktreeId === rawId),
       truncated: !!r.truncated,
-    })
-    if (!t.workspaceId.startsWith('identity:')) return result(t.workspaceId)
+    }
+  }
+  private async rawWorktree(t: Target): Promise<string> {
     const w = await this.workspace(t)
-    // Resolve the same selector, never a path-only match. Native projects can
-    // use a bare repository ID where the CLI reports projectId = repo:<id>.
+    // Native workspace.list uses repoId. The CLI can use a canonical project
+    // shared by several checkouts, so verify the exact setup before joining.
     const { worktree } = await this.cli(['worktree', 'show', ...tree(t)])
     if (
       worktree?.hostId !== 'local' ||
       !w.path ||
       worktree.path !== w.path ||
       typeof worktree.id !== 'string' ||
-      !worktree.id ||
-      (worktree.projectId !== t.projectId &&
-        !(worktree.repoId === t.projectId && worktree.projectId === 'repo:' + t.projectId))
+      !worktree.id.trim() ||
+      (worktree.identity != null &&
+        ('identity:' + worktree.identity.key !== t.workspaceId ||
+          worktree.identity.executionHostId !== 'local'))
     )
       return deny()
-    return result(worktree.id)
+    if (worktree.projectId !== t.projectId) {
+      if (worktree.repoId !== t.projectId) return deny()
+      if (worktree.projectId !== 'repo:' + t.projectId) {
+        if (
+          !worktree.identity ||
+          typeof worktree.projectHostSetupId !== 'string' ||
+          !worktree.projectHostSetupId.trim() ||
+          typeof worktree.projectId !== 'string' ||
+          !worktree.projectId.trim()
+        )
+          return deny()
+        const setup = unique(
+          rows((await this.cli(['project', 'setups'])).setups),
+          worktree.projectHostSetupId,
+        )
+        if (
+          setup.hostId !== 'local' ||
+          setup.repoId !== t.projectId ||
+          setup.projectId !== worktree.projectId
+        )
+          return deny()
+      }
+    }
+    return worktree.id
   }
   async visible(t: Target, ...ids: (string | undefined)[]) {
     try {
@@ -183,8 +209,9 @@ export class Route {
   }
   // CLI conversation IDs and provider history IDs have separate namespaces.
   // Join only through an exact, live terminal identity in the scoped workspace.
-  async linkedAgents(t: Target) {
-    const { agents, truncated } = await this.conversations(t)
+  async linkedAgents(t: Target, exactId?: string) {
+    const { agents: all, truncated } = await this.conversations(t)
+    const agents = exactId === undefined ? all : all.filter((x) => x.orcaSessionId === exactId)
     const terminals = agents.some((x) => x.kind === 'terminal' && x.paneKey) && this.has('agents.list')
     const runtime = terminals ? rows((await this.cli(['terminal', 'list', ...tree(t)])).terminals) : []
     const native = terminals
@@ -210,7 +237,15 @@ export class Route {
         ? native.filter((x) => x.terminalId === terminalId && x.agent === agent.agent)
         : []
       if (sessions.length > 1) continue
+      if (
+        sessions[0]?.sessionId &&
+        agent.providerSessionId &&
+        sessions[0].sessionId !== agent.providerSessionId
+      )
+        continue
       const providerSessionId = sessions[0]?.sessionId ?? agent.providerSessionId
+      if (providerSessionId != null && (typeof providerSessionId !== 'string' || !providerSessionId.trim()))
+        continue
       if (
         await this.visible(t, agent.orcaSessionId, providerSessionId, terminalId && 'terminal:' + terminalId)
       )

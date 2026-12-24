@@ -5,6 +5,7 @@ import { createOrca } from '../src/orca'
 import { workerState } from '../src/orca/backend'
 import { parse, safe, type Cli } from '../src/orca/cli'
 import { Route } from '../src/orca/route'
+import { addReferences, resolveTarget } from '../src/workspace-ref'
 import type { Launch } from '../src/jobs/backend'
 
 const actor: Actor = {
@@ -41,6 +42,58 @@ test('CLI errors do not echo private arguments and ambiguous writes never retry'
   })
   assert.throws(() => safe('--command'), { code: 'INVALID_INPUT' })
   assert.throws(() => parse('{"ok":true,"result":[]}', false))
+})
+test('lost chat response uses only the original request for reconciliation', async () => {
+  const requestId = 'ea12dc5a-e2cc-4db4-9016-37e402d443e5'
+  const input: Launch = { ...t, mode: 'chat', strategy: 'reuse', sessionId: 'chat' }
+  let sends = 0
+  let wait: Record<string, string> = { status: 'timed_out' }
+  const adapter = await createOrca(context(), async (args, write) => {
+    if (args[0] === 'worktree') return { worktrees: [{ id: 'w', projectId: 'repo', hostId: 'local' }] }
+    if (args[1] === 'list')
+      return {
+        agents: [
+          {
+            hostId: 'local',
+            worktreeId: 'w',
+            kind: 'chat',
+            agent: 'codex',
+            orcaSessionId: 'chat',
+            state: 'done',
+          },
+        ],
+      }
+    if (write) {
+      sends++
+      return parse(
+        JSON.stringify({ ok: false, error: { code: 'operation_unknown', data: { requestId } } }),
+        true,
+      )
+    }
+    assert.deepEqual(args.slice(0, 3), ['agent', 'wait', requestId])
+    return wait
+  })
+  let receipt = {}
+  await assert.rejects(
+    adapter.launch(input, actor, async (r) => {
+      receipt = r
+    }),
+    { code: 'OUTCOME_UNKNOWN' },
+  )
+  assert.deepEqual(receipt, { sessionId: 'chat', chatId: 'chat', turnId: requestId })
+  for (const [outcome, state] of [
+    ['success', 'completed'],
+    ['cancellation', 'cancelled'],
+    ['failure', 'failed'],
+    ['future', 'unknown'],
+  ]) {
+    wait = { status: 'done', outcome }
+    assert.equal((await adapter.monitor(input, receipt, actor)).state, state)
+  }
+  wait = { status: 'done', outcome: 'success', orcaSessionId: 'different' }
+  await assert.rejects(adapter.monitor(input, receipt, actor), { code: 'DENIED' })
+  await assert.rejects(adapter.control(input, receipt, 'steer', 'test', actor), { code: 'CONFLICT' })
+  assert.equal(sends, 1)
 })
 test('offline SSH does not move a request to local', async () => {
   const orca = await createOrca(context(), async (args) => {
@@ -185,6 +238,106 @@ test('manual chat reuse is pinned to one principal, host and workspace', async (
   assert.equal(selector('repo::path'), 'id:repo::path')
 })
 const target = { hostId: 'local', projectId: 'repo', workspaceId: 'w' }
+test('canonical CLI projects require a matching native repo, setup and identity for discovery and reuse', async () => {
+  const ctx = context()
+  const scope = { ...target, workspaceId: 'identity:wt2:local:one' }
+  const path = 'F:\\repo'
+  const setup = { hostId: 'local', id: 'repo', repoId: 'repo', projectId: 'github:owner/name' }
+  const worktree = {
+    ...setup,
+    id: 'raw',
+    path,
+    projectHostSetupId: setup.id,
+    identity: { key: 'wt2:local:one', executionHostId: 'local' },
+  }
+  const history = [null, '', 123, 'past', 'private'].map((sessionId) => ({
+    ...scope,
+    agent: 'claude',
+    sessionId,
+    running: false,
+  }))
+  ctx.orca.host = {
+    has: (m: string) => ['workspace.list', 'agent.listSessions'].includes(m),
+    call: async (m: string) =>
+      m === 'workspace.list'
+        ? { workspaces: [{ ...scope, id: scope.workspaceId, path }] }
+        : { sessions: history },
+  }
+  const chats = ['idle', 'busy', 'hidden', 'duplicate', 'duplicate', null].map((orcaSessionId) => ({
+    hostId: 'local',
+    worktreeId: 'raw',
+    kind: 'chat',
+    agent: 'claude',
+    title: 'same',
+    orcaSessionId,
+    providerSessionId: orcaSessionId === 'hidden' ? 'private' : null,
+    state: orcaSessionId === 'busy' ? 'working' : 'done',
+  }))
+  const writes: string[][] = []
+  const exec: Cli = async (args, write) => {
+    if (write) writes.push(args)
+    switch (args.slice(0, 2).join(' ')) {
+      case 'project setups':
+        return { setups: [setup] }
+      case 'worktree show':
+        return { worktree }
+      case 'agent list':
+        return { agents: chats }
+      case 'search test':
+        return { hits: history.map((x) => ({ ...x, cwd: path })) }
+      case 'agent send':
+        return { status: 'accepted', receipt: { orcaSessionId: args[2], requestId: 'turn' } }
+      default:
+        return assert.fail(args.join(' '))
+    }
+  }
+  const adapter = await createOrca(ctx, exec)
+  await new Route(ctx, exec, { ...actor, id: 'other' }, 'local').session(scope, 'private', true)
+  const call = async (name: string, input: object = scope) => {
+    const tool = adapter.tools.find((x) => x.name === name)!
+    return tool.run(tool.schema.parse(await resolveTarget(ctx.store, actor, { ...input })), actor, ctx.signal)
+  }
+  const listed = await call('workspace_list', { hostId: 'local', projectId: 'repo' })
+  await addReferences(ctx.store, actor, listed)
+  const ref = { workspaceRef: (listed.workspaces as any[])[0].workspaceRef }
+  for (const input of [scope, ref]) {
+    assert.deepEqual(
+      ((await call('session_list', input)).sessions as any[]).map((x) => x.orcaSessionId),
+      ['idle', 'busy'],
+    )
+    for (const tool of ['session_history', 'session_search']) {
+      const out = await call(tool, tool === 'session_search' ? { ...input, query: 'test' } : input)
+      assert.deepEqual(
+        ((out.sessions ?? out.hits) as any[]).map((x) => x.providerSessionId),
+        ['past'],
+      )
+    }
+  }
+  const launch = (sessionId: string, provider = 'claude', a = actor) =>
+    adapter.launch(
+      { ...t, ...scope, mode: 'chat', strategy: 'reuse', provider, sessionId },
+      a,
+      async () => {},
+    )
+  for (const orcaSessionId of ['same', 'hidden', 'duplicate', '@dev-' + 'a'.repeat(32)]) {
+    assert.deepEqual((await call('session_list', { ...scope, orcaSessionId })).sessions, [])
+    await assert.rejects(launch(orcaSessionId), { code: 'DENIED' })
+  }
+  await assert.rejects(launch('busy'), { code: 'BUSY' })
+  await assert.rejects(launch('idle', 'codex'), { code: 'INVALID_INPUT' })
+  for (const field of ['hostId', 'projectId', 'repoId', 'id'] as const) {
+    const original = setup[field]
+    setup[field] = 'other'
+    await assert.rejects(call('session_list'), { code: 'DENIED' })
+    setup[field] = original
+  }
+  worktree.identity.key = 'other'
+  await assert.rejects(launch('idle'), { code: 'DENIED' })
+  worktree.identity.key = 'wt2:local:one'
+  assert.equal((await launch('idle')).turnId, 'turn')
+  await assert.rejects(launch('idle', 'claude', { ...actor, id: 'other' }), { code: 'DENIED' })
+  assert.deepEqual(writes, [['agent', 'send', 'idle', 'test', '--environment', 'local']])
+})
 async function discovery() {
   const ctx = context()
   const sessions = [

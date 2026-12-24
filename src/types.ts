@@ -27,6 +27,11 @@ export class Fault extends Error {
     super(message)
   }
 }
+export class UnconfirmedWrite extends Fault {
+  constructor(readonly requestId: string) {
+    super('OUTCOME_UNKNOWN', 'Orca did not confirm the write. Check the original request before retrying.')
+  }
+}
 export interface Signal {
   type: string
   hostId: string
