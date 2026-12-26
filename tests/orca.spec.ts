@@ -650,3 +650,53 @@ test('paired worktrees without a stored project resolve through their host setup
   assert.deepEqual(stored.terminals, [{ id: 'term', title: 'claude' }])
   await assert.rejects(call('workspace_list', { projectId: 'git:s' }), { code: 'TIMED_OUT' })
 })
+test('identity selectors resolve legacy worktrees only through one matching host setup', async () => {
+  const workspaceId = 'identity:wt2:local:one'
+  const path = '/a'
+  const legacy = { id: 'raw', repoId: 'a', hostId: 'local', projectId: null, path }
+  const setup = { hostId: 'local', projectId: 'git:a', repoId: 'a' }
+  for (const [hostId, projectId] of [
+    ['local', 'a'],
+    ['runtime:uuid', 'git:a'],
+  ]) {
+    const ctx = context()
+    ctx.orca.host = {
+      has: (m: string) => m === 'workspace.list',
+      call: async () => ({ workspaces: [{ id: workspaceId, projectId: 'a', hostId: 'local', path }] }),
+    }
+    let setups: object[] = [setup]
+    let shown: object = legacy
+    const exec: Cli = async (args) => {
+      const command = args.slice(0, 2).join(' ')
+      switch (command) {
+        case 'host list':
+          return { hosts: [{ id: 'uuid', kind: 'environment', connected: true }] }
+        case 'worktree list':
+          return { worktrees: [{ ...legacy, id: workspaceId }] }
+        case 'worktree show':
+          return { worktree: shown }
+        case 'project setups':
+          return { setups }
+        case 'terminal list':
+          return { terminals: [{ handle: 'term', title: 'claude', worktreeId: 'raw' }] }
+        default:
+          return assert.fail(command)
+      }
+    }
+    const tool = (await createOrca(ctx, exec)).tools.find((x) => x.name === 'terminal_list')!
+    const list = () => tool.run({ hostId, projectId, workspaceId }, actor, ctx.signal)
+    assert.deepEqual((await list()).terminals, [{ id: 'term', title: 'claude' }])
+    for (const invalid of [
+      [],
+      [setup, { ...setup, projectId: 'git:b' }],
+      [{ ...setup, hostId: 'ssh:other' }],
+      [{ ...setup, repoId: 'b' }],
+    ]) {
+      setups = invalid
+      await assert.rejects(list(), { code: 'DENIED' })
+    }
+    setups = [setup, { ...setup, repoId: 'b', projectId: 'git:b' }]
+    shown = { ...legacy, repoId: 'b' }
+    await assert.rejects(list(), { code: 'DENIED' })
+  }
+})

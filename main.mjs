@@ -30710,7 +30710,7 @@ var orca_plugin_default = {
   manifestVersion: 2,
   id: "mcp-bridge",
   name: "MCP Server for Orca",
-  version: "0.5.7",
+  version: "0.5.8",
   license: "MIT",
   repository: "https://github.com/Nyrest/orca-mcp-plugin",
   description: "Start coding tasks, check progress and read results from ChatGPT or another MCP client.",
@@ -37978,9 +37978,10 @@ var Route = class {
     const { worktree } = await this.cli(["worktree", "show", ...tree(t)]);
     if (worktree?.hostId !== host2 || !w.path || worktree.path !== w.path || typeof worktree.id !== "string" || !worktree.id.trim() || worktree.identity != null && ("identity:" + worktree.identity.key !== t.workspaceId || worktree.identity.executionHostId !== host2))
       return deny2();
-    if (worktree.projectId !== t.projectId) {
-      if (worktree.repoId !== t.projectId) return deny2();
-      if (worktree.projectId !== "repo:" + t.projectId) {
+    const project2 = (await this.projectOf([worktree], host2))(worktree);
+    if (project2 !== t.projectId) {
+      if (!project2 || worktree.repoId !== t.projectId) return deny2();
+      if (worktree.projectId && worktree.projectId !== "repo:" + t.projectId) {
         if (!worktree.identity || typeof worktree.projectHostSetupId !== "string" || !worktree.projectHostSetupId.trim() || typeof worktree.projectId !== "string" || !worktree.projectId.trim())
           return deny2();
         const setup = unique(

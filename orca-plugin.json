@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "mcp-bridge",
   "name": "MCP Server for Orca",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "license": "MIT",
   "repository": "https://github.com/Nyrest/orca-mcp-plugin",
   "description": "Start coding tasks, check progress and read results from ChatGPT or another MCP client.",

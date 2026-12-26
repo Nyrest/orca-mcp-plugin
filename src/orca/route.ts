@@ -210,9 +210,12 @@ export class Route {
         ('identity:' + worktree.identity.key !== t.workspaceId || worktree.identity.executionHostId !== host))
     )
       return deny()
-    if (worktree.projectId !== t.projectId) {
-      if (worktree.repoId !== t.projectId) return deny()
-      if (worktree.projectId !== 'repo:' + t.projectId) {
+    // Legacy worktrees have no stored project. projectOf already verified the
+    // unique host setup for their repository, so only stored ones need it below.
+    const project = (await this.projectOf([worktree], host))(worktree)
+    if (project !== t.projectId) {
+      if (!project || worktree.repoId !== t.projectId) return deny()
+      if (worktree.projectId && worktree.projectId !== 'repo:' + t.projectId) {
         if (
           !worktree.identity ||
           typeof worktree.projectHostSetupId !== 'string' ||
