@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import type { Actor, Context } from '../src/types'
+import { Fault, type Actor, type Context } from '../src/types'
 import { createOrca } from '../src/orca'
 import { workerState } from '../src/orca/backend'
 import { parse, safe, type Cli } from '../src/orca/cli'
@@ -598,4 +598,55 @@ test('native identity selectors resolve the exact CLI worktree despite repo-pref
     await assert.rejects(list(), { code: 'DENIED' })
     worktree[key as keyof typeof worktree] = original
   }
+})
+test('paired worktrees without a stored project resolve through their host setup', async () => {
+  const ctx = context()
+  const worktrees = [
+    { id: 'a::/a', repoId: 'a', hostId: 'local', projectId: null, path: '/a' },
+    { id: 'b::/b', repoId: 'b', hostId: 'local', projectId: null, path: '/b' },
+    { id: 's::/s', repoId: 's', hostId: 'local', projectId: 'git:s', path: '/s' },
+    { id: 'c::/c', repoId: 'c', hostId: 'local', projectId: null, path: '/c' },
+    { id: 'e::/e', repoId: 'e', hostId: 'local', projectId: null, path: '/e' },
+    { id: 'n::/n', hostId: 'local', projectId: null, path: '/n' },
+  ]
+  const setups = [
+    { hostId: 'local', projectId: 'git:shared', repoId: 'a' },
+    { hostId: 'local', projectId: 'git:shared', repoId: 'b' },
+    { hostId: 'local', projectId: 'git:s', repoId: 's' },
+    { hostId: 'ssh:other', projectId: 'git:c', repoId: 'c' },
+    { hostId: 'local', projectId: 'git:e1', repoId: 'e' },
+    { hostId: 'local', projectId: 'git:e2', repoId: 'e' },
+    { hostId: 'local', projectId: 'git:n' },
+  ]
+  let available = true
+  const exec: Cli = async (args) => {
+    if (args[0] === 'host') return { hosts: [{ id: 'uuid', kind: 'environment', connected: true }] }
+    assert.deepEqual(args.slice(-2), ['--environment', 'uuid'])
+    const command = args.slice(0, 2).join(' ')
+    switch (command) {
+      case 'worktree list':
+        return { worktrees }
+      case 'project setups':
+        if (!available) throw new Fault('TIMED_OUT', 'Orca timed out.', true)
+        return { setups }
+      case 'terminal list':
+        return { terminals: [{ handle: 'term', title: 'claude', worktreeId: args[3].slice(3) }] }
+      default:
+        return assert.fail(command)
+    }
+  }
+  const tools = (await createOrca(ctx, exec)).tools
+  const call = (name: string, params: object) =>
+    tools.find((x) => x.name === name)!.run({ hostId: 'runtime:uuid', ...params }, actor, ctx.signal)
+  const ids = async (projectId: string) =>
+    ((await call('workspace_list', { projectId })).workspaces as { id: string }[]).map((x) => x.id)
+  assert.deepEqual(await ids('git:shared'), ['a::/a', 'b::/b'])
+  assert.deepEqual(await ids('git:s'), ['s::/s'])
+  for (const projectId of ['git:c', 'git:e1', 'git:e2', 'git:n']) assert.deepEqual(await ids(projectId), [])
+  const { terminals } = await call('terminal_list', { projectId: 'git:shared', workspaceId: 'b::/b' })
+  assert.deepEqual(terminals, [{ id: 'term', title: 'claude' }])
+  available = false
+  const stored = await call('terminal_list', { projectId: 'git:s', workspaceId: 's::/s' })
+  assert.deepEqual(stored.terminals, [{ id: 'term', title: 'claude' }])
+  await assert.rejects(call('workspace_list', { projectId: 'git:s' }), { code: 'TIMED_OUT' })
 })
